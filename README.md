@@ -1,36 +1,89 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ♟ Move Theory
 
-## Getting Started
+**Understand the opening. Master the game.**
 
-First, run the development server:
+Move Theory is a chess opening trainer designed to help players study, practice, and improve their opening knowledge. Explore established chess openings, learn their variations, and build stronger opening habits through structured practice.
+
+## ✨ Features
+
+- **Opening Library** — Explore a collection of chess openings for both White and Black.
+- **Opening Training** — Practice opening variations move by move.
+- **Custom Openings** — Work with your own opening lines.
+- **Opening Review** — Review and revise previously studied openings.
+- **User Authentication** — Sign up and log in using Supabase authentication.
+- **Progress Tracking** — Keep track of your learning progress and practice streaks.
+
+## 🛠️ Tech Stack
+
+- Next.js
+- React
+- TypeScript
+- Tailwind CSS
+- Supabase
+
+## 🚀 Getting Started
+
+### 1. Clone the repository
+
+```bash
+git clone 
+```
+
+### 2. Navigate to the project
+
+```bash
+cd Move-Theory
+```
+
+### 3. Install dependencies
+
+```bash
+npm install
+```
+
+### 4. Configure environment variables
+
+Create a `.env.local` file in the root directory.
+
+Add your Supabase Project URL and Publishable Key using the exact environment variable names referenced in `lib/supabase.ts`.
+
+Never commit your `.env.local` file or Supabase secret keys.
+
+### 5. Start the development server
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000) in your browser.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## 📁 Project Structure
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```text
+move-theory/
+├── app/
+│   ├── custom/
+│   ├── login/
+│   ├── review/
+│   ├── signup/
+│   ├── train/
+│   ├── globals.css
+│   ├── layout.tsx
+│   └── page.tsx
+├── components/
+├── data/
+├── lib/
+├── public/
+├── package.json
+└── README.md
+```
 
-## Learn More
+## 🎯 Project Goal
 
-To learn more about Next.js, take a look at the following resources:
+Move Theory aims to make learning chess openings more organized, interactive, and accessible.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+The goal is not just to memorize moves, but to understand the ideas behind them.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+---
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+**Move Theory — Every move has a theory.**
