@@ -113,23 +113,6 @@ function squareToXY(square: string, orientation: 'white' | 'black', boardWidth: 
   return { left: col * size, top: row * size, size };
 }
 
-function useResponsiveBoardWidth(max = 500) {
-  const [width, setWidth] = useState(max);
-
-  useEffect(() => {
-    const update = () => {
-      const available = window.innerWidth - 56;
-      setWidth(Math.min(max, Math.max(260, available)));
-    };
-
-    update();
-    window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
-  }, [max]);
-
-  return width;
-}
-
 export default function Trainer({
   opening,
   focusLineId,
@@ -174,7 +157,29 @@ export default function Trainer({
   const [isOpponentThinking, setIsOpponentThinking] = useState(false);
   const [wrongAttempt, setWrongAttempt] = useState<WrongAttempt | null>(null);
   const opponentTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const boardWidth = useResponsiveBoardWidth(500);
+
+  // Measure the real container instead of window.innerWidth so page padding
+  // and the card's own border/padding are accounted for. Board can never
+  // exceed its parent, on any screen size.
+  const boardOuterRef = useRef<HTMLDivElement>(null);
+  const [boardWidth, setBoardWidth] = useState(0);
+
+  useEffect(() => {
+    const el = boardOuterRef.current;
+    if (!el) return;
+
+    const update = () => {
+      // Outer has no border/padding, so clientWidth is its full width.
+      // Inner card adds 1px border + 10px padding per side → subtract 22.
+      const available = el.clientWidth - 22;
+      setBoardWidth(Math.max(0, Math.min(500, Math.floor(available))));
+    };
+
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const orientation: 'white' | 'black' =
     opening.side === 'white' ? 'white' : 'black';
@@ -284,9 +289,10 @@ export default function Trainer({
     return styles;
   }, [node, selectedSquare, legalMoves, wrongAttempt, displayFen]);
 
-  const wrongSquare = wrongAttempt
-    ? squareToXY(wrongAttempt.to, orientation, boardWidth)
-    : null;
+  const wrongSquare =
+    wrongAttempt && boardWidth > 0
+      ? squareToXY(wrongAttempt.to, orientation, boardWidth)
+      : null;
 
   function restart(m: Mode, lineIdOverride = activeLineId) {
     clearOpponentTimer();
@@ -540,89 +546,98 @@ export default function Trainer({
       </div>
 
       <div className="flex flex-wrap items-start gap-5">
-        <motion.div
-          layout
-          className="shrink-0 rounded-[18px] border border-[#E3E0D7] bg-white p-2.5 shadow-[0_2px_10px_rgba(48,58,52,0.05)]"
-          style={{ width: boardWidth + 20 }}
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25 }}
+        <div
+          ref={boardOuterRef}
+          className="w-full max-w-[520px] shrink-0"
         >
-          <div
-            className="relative"
-            style={{ width: boardWidth, height: boardWidth }}
+          <motion.div
+            className="rounded-[18px] border border-[#E3E0D7] bg-white p-2.5 shadow-[0_2px_10px_rgba(48,58,52,0.05)]"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.25 }}
           >
-            <Chessboard
-              position={displayFen}
-              onPieceDrop={onPieceDrop}
-              onSquareClick={handleSquareClick}
-              customSquareStyles={squareStyles}
-              boardOrientation={orientation}
-              arePiecesDraggable={!done && !isOpponentThinking && !wrongAttempt}
-              boardWidth={boardWidth}
-              customDarkSquareStyle={{ backgroundColor: '#929d91' }}
-              customLightSquareStyle={{ backgroundColor: '#f0e9dc' }}
-              customBoardStyle={{ borderRadius: '10px', overflow: 'hidden' }}
-            />
-
-            {wrongAttempt && wrongSquare && (
+            {boardWidth > 0 ? (
               <div
-                style={{
-                  position: 'absolute',
-                  left: wrongSquare.left,
-                  top: wrongSquare.top,
-                  width: wrongSquare.size,
-                  height: wrongSquare.size,
-                  display: 'grid',
-                  placeItems: 'center',
-                  pointerEvents: 'none',
-                  zIndex: 5,
-                }}
+                className="relative"
+                style={{ width: boardWidth, height: boardWidth }}
               >
-                <svg viewBox="0 0 100 100" width="82%" height="82%" aria-hidden="true">
-                  <line
-                    x1="18"
-                    y1="18"
-                    x2="82"
-                    y2="82"
-                    stroke="#ffffff"
-                    strokeWidth="18"
-                    strokeLinecap="round"
-                    opacity="0.92"
-                  />
-                  <line
-                    x1="82"
-                    y1="18"
-                    x2="18"
-                    y2="82"
-                    stroke="#ffffff"
-                    strokeWidth="18"
-                    strokeLinecap="round"
-                    opacity="0.92"
-                  />
-                  <line
-                    x1="18"
-                    y1="18"
-                    x2="82"
-                    y2="82"
-                    stroke="#C66B62"
-                    strokeWidth="11"
-                    strokeLinecap="round"
-                  />
-                  <line
-                    x1="82"
-                    y1="18"
-                    x2="18"
-                    y2="82"
-                    stroke="#C66B62"
-                    strokeWidth="11"
-                    strokeLinecap="round"
-                  />
-                </svg>
+                <Chessboard
+                  position={displayFen}
+                  onPieceDrop={onPieceDrop}
+                  onSquareClick={handleSquareClick}
+                  customSquareStyles={squareStyles}
+                  boardOrientation={orientation}
+                  arePiecesDraggable={!done && !isOpponentThinking && !wrongAttempt}
+                  boardWidth={boardWidth}
+                  customDarkSquareStyle={{ backgroundColor: '#929d91' }}
+                  customLightSquareStyle={{ backgroundColor: '#f0e9dc' }}
+                  customBoardStyle={{ borderRadius: '10px', overflow: 'hidden' }}
+                />
+
+                {wrongAttempt && wrongSquare && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      left: wrongSquare.left,
+                      top: wrongSquare.top,
+                      width: wrongSquare.size,
+                      height: wrongSquare.size,
+                      display: 'grid',
+                      placeItems: 'center',
+                      pointerEvents: 'none',
+                      zIndex: 5,
+                    }}
+                  >
+                    <svg viewBox="0 0 100 100" width="82%" height="82%" aria-hidden="true">
+                      <line
+                        x1="18"
+                        y1="18"
+                        x2="82"
+                        y2="82"
+                        stroke="#ffffff"
+                        strokeWidth="18"
+                        strokeLinecap="round"
+                        opacity="0.92"
+                      />
+                      <line
+                        x1="82"
+                        y1="18"
+                        x2="18"
+                        y2="82"
+                        stroke="#ffffff"
+                        strokeWidth="18"
+                        strokeLinecap="round"
+                        opacity="0.92"
+                      />
+                      <line
+                        x1="18"
+                        y1="18"
+                        x2="82"
+                        y2="82"
+                        stroke="#C66B62"
+                        strokeWidth="11"
+                        strokeLinecap="round"
+                      />
+                      <line
+                        x1="82"
+                        y1="18"
+                        x2="18"
+                        y2="82"
+                        stroke="#C66B62"
+                        strokeWidth="11"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                  </div>
+                )}
               </div>
+            ) : (
+              // Placeholder with the same aspect ratio so there is no layout
+              // shift when the measured width lands on the next frame.
+              <div className="aspect-square w-full" />
             )}
-          </div>
-        </motion.div>
+          </motion.div>
+        </div>
 
         <aside className="flex min-w-[290px] max-w-[540px] flex-1 basis-[340px] flex-col gap-3.5 rounded-[14px] border border-[#E3E0D7] bg-white p-5 shadow-[0_2px_10px_rgba(48,58,52,0.05)]">
           {opening.lines.length > 1 && (

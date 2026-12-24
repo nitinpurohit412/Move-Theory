@@ -13,7 +13,7 @@ export default function TrainPage({
   return (
     <Suspense
       fallback={
-        <div className="mx-auto max-w-[1160px] px-6 py-9 text-[#707970]">
+        <div className="mx-auto max-w-[1160px] px-3 py-7 text-[#707970] sm:px-6 sm:py-9">
           Loading...
         </div>
       }
@@ -41,7 +41,7 @@ async function TrainContent({
       line && opening.lines.some((l) => l.id === line) ? line : undefined;
 
     return (
-      <main className="mx-auto max-w-[1160px] px-6 py-9 pb-22">
+      <main className="mx-auto max-w-[1160px] px-3 py-7 pb-22 sm:px-6 sm:py-9">
         <Trainer
           key={`${opening.id}:${focusLineId ?? 'all'}`}
           opening={opening}
