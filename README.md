@@ -1,17 +1,25 @@
 # ♟ Move Theory
 
-**Understand the opening. Master the game.**
+### Understand the opening. Master the game.
 
-Move Theory is a chess opening trainer designed to help players study, practice, and improve their opening knowledge. Explore established chess openings, learn their variations, and build stronger opening habits through structured practice.
+**Move Theory** is a modern chess opening trainer designed to help players study, practice, review, and improve their opening knowledge.
+
+<p align="center">
+  <a href="https://move-theory.vercel.app/">
+    <strong>🌐 Visit Move Theory — Live Website</strong>
+  </a>
+</p>
 
 ## ✨ Features
 
-- **Opening Library** — Explore a collection of chess openings for both White and Black.
+- **Opening Library** — Explore chess openings for both White and Black.
 - **Opening Training** — Practice opening variations move by move.
-- **Custom Openings** — Work with your own opening lines.
-- **Opening Review** — Review and revise previously studied openings.
-- **User Authentication** — Sign up and log in using Supabase authentication.
-- **Progress Tracking** — Keep track of your learning progress and practice streaks.
+- **Interactive Chessboard** — Learn and follow opening sequences visually.
+- **Opening Explanations** — Understand the ideas and strategies behind important moves.
+- **Custom Openings** — Create and practice your own opening lines.
+- **Opening Review** — Revisit previously studied openings.
+- **Progress Tracking** — Track your learning progress and practice streaks.
+- **User Authentication** — Sign up and log in using Supabase.
 
 ## 🛠️ Tech Stack
 
@@ -23,44 +31,45 @@ Move Theory is a chess opening trainer designed to help players study, practice,
 
 ## 🚀 Getting Started
 
-### 1. Clone the repository
+### Clone the repository
 
 ```bash
-git clone https://github.com/nitinpurohit412/Move-Theory
+git clone https://github.com/nitinpurohit412/Move-Theory.git
 ```
 
-### 2. Navigate to the project
+### Navigate to the project
 
 ```bash
 cd Move-Theory
 ```
 
-### 3. Install dependencies
+### Install dependencies
 
 ```bash
 npm install
 ```
 
-### 4. Configure environment variables
+### Configure environment variables
 
-Create a `.env.local` file in the root directory.
+Create a `.env.local` file in the root directory and add your Supabase credentials:
 
-Add your Supabase Project URL and Publishable Key using the exact environment variable names referenced in `lib/supabase.ts`.
+```env
+NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
+```
 
-Never commit your `.env.local` file or Supabase secret keys.
-
-### 5. Start the development server
+### Run the development server
 
 ```bash
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser.
+Open http://localhost:3000 in your browser.
 
 ## 📁 Project Structure
 
 ```text
-move-theory/
+Move-Theory/
 ├── app/
 │   ├── custom/
 │   ├── login/
@@ -80,10 +89,15 @@ move-theory/
 
 ## 🎯 Project Goal
 
-Move Theory aims to make learning chess openings more organized, interactive, and accessible.
+Move Theory aims to make chess opening preparation more organized, interactive, and accessible.
 
 The goal is not just to memorize moves, but to understand the ideas behind them.
 
+## 🌐 Live Demo
+
+**Try it here:** https://move-theory.vercel.app/
+
 ---
 
-**Move Theory — Every move has a theory.**
+### Move Theory
+*Every move has a theory.* ♟
