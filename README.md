@@ -26,7 +26,7 @@ Move Theory is a chess opening trainer designed to help players study, practice,
 ### 1. Clone the repository
 
 ```bash
-git clone 
+git clone https://github.com/nitinpurohit412/Move-Theory
 ```
 
 ### 2. Navigate to the project
