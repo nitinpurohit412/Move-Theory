@@ -410,7 +410,10 @@ export default function HomePage() {
         </motion.div>
       </div>
 
-      <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-2">
+      {/* Recommended next drill — cleaner, opening-first */}
+      <div
+        className={`mt-5 grid gap-4 ${nextDrill ? "grid-cols-1 lg:grid-cols-2" : "grid-cols-1"}`}
+      >
         <StreakBadge variant="card" />
 
         {nextDrill && (
@@ -418,28 +421,23 @@ export default function HomePage() {
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.16 }}
-            className="flex flex-wrap items-center justify-between gap-5 rounded-[16px] border border-[#E3E0D7] bg-white p-5 shadow-[0_2px_10px_rgba(48,58,52,0.05)]"
+            className="flex flex-col gap-4 rounded-[16px] border border-[#E3E0D7] bg-white p-5 shadow-[0_2px_10px_rgba(48,58,52,0.05)] sm:flex-row sm:items-center sm:justify-between"
           >
             <div className="flex min-w-0 flex-1 items-center gap-4">
               <div className="grid h-12 w-12 shrink-0 place-items-center rounded-[14px] bg-[#B96852]/12 text-[#B96852]">
                 <Target size={24} />
               </div>
 
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#B96852]">
-                    Recommended next drill
-                  </span>
-                  <span className="rounded-full border border-[#E3E0D7] bg-[#F6F4EE] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#707970]">
-                    {nextDrill.reason}
-                  </span>
+              <div className="min-w-0 flex-1">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-[#B96852]">
+                  Recommended next drill
                 </div>
 
-                <h3 className="mt-1 truncate text-lg font-bold tracking-tight text-[#303A34]">
+                <h3 className="mt-0.5 text-lg font-bold leading-tight tracking-tight text-[#303A34]">
                   {nextDrill.openingName}
                 </h3>
 
-                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#707970]">
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#707970]">
                   <span
                     className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
                       nextDrill.side === "white"
@@ -452,9 +450,11 @@ export default function HomePage() {
                   <span className="font-medium text-[#303A34]">
                     {nextDrill.variation}
                   </span>
+                  <span aria-hidden="true">·</span>
+                  <span>{nextDrill.reason}</span>
                   {nextDrill.accuracy !== null && (
                     <>
-                      <span>·</span>
+                      <span aria-hidden="true">·</span>
                       <span>{nextDrill.accuracy}% accuracy</span>
                     </>
                   )}
@@ -464,7 +464,7 @@ export default function HomePage() {
 
             <Link
               href={`/train/${nextDrill.openingId}?line=${nextDrill.lineId}`}
-              className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[10px] border border-[#B96852] bg-[#B96852] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#A65340]"
+              className="inline-flex w-full shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-[10px] border border-[#B96852] bg-[#B96852] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#A65340] sm:w-auto"
             >
               <Play size={15} />
               Start drill
