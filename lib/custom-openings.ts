@@ -1,7 +1,13 @@
 import type { Opening, OpeningLine } from '@/data/openings';
+import { getCurrentUserId } from '@/lib/storage';
 
 export const CUSTOM_EVENT = 'opening-trainer:custom';
 const KEY = 'opening-trainer:custom:v1';
+
+type CustomEnvelope = {
+  ownerId?: string | null;
+  items?: unknown[];
+};
 
 export function loadCustomOpenings(): Opening[] {
   if (typeof window === 'undefined') return [];
@@ -10,12 +16,36 @@ export function loadCustomOpenings(): Opening[] {
     const raw = window.localStorage.getItem(KEY);
     if (!raw) return [];
 
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
+    const parsed = JSON.parse(raw) as CustomEnvelope | unknown[];
+
+    let items: unknown[];
+    let owner: string | null;
+
+    if (Array.isArray(parsed)) {
+      // Legacy untagged array (pre-fix data) — treat as anonymous.
+      items = parsed;
+      owner = null;
+    } else if (
+      parsed &&
+      typeof parsed === 'object' &&
+      Array.isArray((parsed as CustomEnvelope).items)
+    ) {
+      items = (parsed as CustomEnvelope).items!;
+      owner = (parsed as CustomEnvelope).ownerId ?? null;
+    } else {
+      return [];
+    }
+
+    // Strict ownership check — prevents cross-user leakage.
+    // Signed-in data never loads while signed out, and data tagged for a
+    // different user never loads for the current user.
+    if (owner !== getCurrentUserId()) {
+      return [];
+    }
 
     const result: Opening[] = [];
 
-    for (const rawItem of parsed) {
+    for (const rawItem of items) {
       if (!rawItem || typeof rawItem !== 'object') continue;
       const item = rawItem as Record<string, unknown>;
 
@@ -67,7 +97,11 @@ export function saveCustomOpenings(list: Opening[]) {
   if (typeof window === 'undefined') return;
 
   try {
-    window.localStorage.setItem(KEY, JSON.stringify(list));
+    const envelope: CustomEnvelope = {
+      ownerId: getCurrentUserId(),
+      items: list,
+    };
+    window.localStorage.setItem(KEY, JSON.stringify(envelope));
     window.dispatchEvent(new Event(CUSTOM_EVENT));
   } catch {
     // ignore quota/private-mode errors
@@ -83,4 +117,21 @@ export function addCustomOpening(opening: Opening) {
 export function deleteCustomOpening(id: string) {
   const list = loadCustomOpenings().filter((o) => o.id !== id);
   saveCustomOpenings(list);
+}
+
+/**
+ * Remove the local custom-openings key entirely. Exported for a potential
+ * "reset my data" action — NOT called from AuthProvider, because there is no
+ * cloud copy of custom openings to restore from, so clearing on sign-out would
+ * permanently lose the user's data.
+ */
+export function clearLocalCustomOpenings() {
+  if (typeof window === 'undefined') return;
+
+  try {
+    window.localStorage.removeItem(KEY);
+    window.dispatchEvent(new Event(CUSTOM_EVENT));
+  } catch {
+    // ignore
+  }
 }

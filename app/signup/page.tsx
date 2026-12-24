@@ -8,7 +8,6 @@ import {
   AlertCircle,
   ArrowRight,
   Check,
-  Crown,
   Eye,
   EyeOff,
   Lock,
@@ -34,7 +33,7 @@ export default function SignupPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
- const strength = useMemo(() => checkPassword(password), [password]);
+  const strength = useMemo(() => checkPassword(password), [password]);
 
   const passwordsMatch =
     confirmPassword.length > 0 && password === confirmPassword;
@@ -87,9 +86,9 @@ export default function SignupPage() {
   }
 
   return (
-    <main className="grid min-h-[calc(100vh-63px)] place-items-center px-5 pt-8 pb-16">
+    <main className="grid min-h-[calc(100dvh-63px)] place-items-center px-4 pt-8 pb-16 sm:px-5">
       <motion.div
-        className="w-full max-w-[450px] rounded-[18px] border border-[#E3E0D7] bg-white px-7 pt-8 pb-6 shadow-[0_10px_30px_rgba(48,58,52,0.07)]"
+        className="w-full max-w-[450px] rounded-[18px] border border-[#E3E0D7] bg-white px-5 pt-8 pb-6 shadow-[0_10px_30px_rgba(48,58,52,0.07)] sm:px-7"
         initial={{ opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.28 }}

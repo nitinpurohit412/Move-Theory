@@ -9,6 +9,7 @@ import {
   clearLocalProgress,
 } from "@/lib/storage";
 import { resetLocalStreak, syncStreakFromSupabase } from "@/lib/streak";
+import { CUSTOM_EVENT } from "@/lib/custom-openings";
 
 type AuthResult = { error: string | null };
 
@@ -54,6 +55,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } else {
         clearLocalProgress();
         resetLocalStreak();
+        // Custom openings are owner-tagged and not cleared — firing the
+        // event just makes listeners re-read (owner mismatch → empty list).
+        window.dispatchEvent(new Event(CUSTOM_EVENT));
       }
     }
 
@@ -83,6 +87,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // canonical sign-out path (button or token expiry)
         clearLocalProgress();
         resetLocalStreak();
+        window.dispatchEvent(new Event(CUSTOM_EVENT));
       }
     });
 
@@ -137,6 +142,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setCurrentUserId(null);
     clearLocalProgress();
     resetLocalStreak();
+    // Custom openings are owner-tagged and preserved — just notify listeners
+    // so the UI refreshes to the empty state.
+    window.dispatchEvent(new Event(CUSTOM_EVENT));
     setUser(null);
   }
 

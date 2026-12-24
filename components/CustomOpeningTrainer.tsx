@@ -24,7 +24,7 @@ export default function CustomOpeningTrainer({
 
   if (opening === undefined) {
     return (
-      <main className="mx-auto max-w-[1160px] px-6 py-9 pb-22 text-[#707970]">
+      <main className="mx-auto max-w-[1160px] px-3 py-7 pb-10 text-[#707970] sm:px-6 sm:py-9">
         Loading custom opening…
       </main>
     );
@@ -32,7 +32,7 @@ export default function CustomOpeningTrainer({
 
   if (!opening) {
     return (
-      <main className="mx-auto max-w-[1160px] px-6 py-9 pb-22">
+      <main className="mx-auto max-w-[1160px] px-3 py-7 pb-10 sm:px-6 sm:py-9">
         <Link
           href="/"
           className="mb-2 inline-flex items-center gap-1.5 text-sm font-semibold text-[#707970] hover:text-[#303A34]"
@@ -59,7 +59,7 @@ export default function CustomOpeningTrainer({
       : undefined;
 
   return (
-    <main className="mx-auto max-w-[1160px] px-6 py-9 pb-22">
+    <main className="mx-auto max-w-[1160px] px-3 py-7 pb-10 sm:px-6 sm:py-9">
       <Trainer
         key={`${opening.id}:${focus ?? 'all'}`}
         opening={opening}

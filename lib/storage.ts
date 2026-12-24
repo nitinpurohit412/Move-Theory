@@ -9,7 +9,6 @@ export type LineProgress = {
   completions: number;
   lastPracticed: number | null;
 
-  // SRS
   dueDate: number | null;
   interval: number;
   ease: number;
@@ -91,10 +90,6 @@ export function loadStore(): Store {
 
     const owner = parsed.ownerId ?? null;
 
-    // Strict ownership check: signed-in data never loads while signed out,
-    // and signed-out/legacy data never loads for a signed-in user.
-    // Anything that doesn't match is ignored; syncFromSupabase() then
-    // rebuilds the store from the signed-in user's cloud rows.
     if (owner !== currentUserId) {
       return { lines: {} };
     }
@@ -140,7 +135,6 @@ export function clearLocalProgress() {
 export async function clearStore(): Promise<{ error: string | null }> {
   if (typeof window === 'undefined') return { error: null };
 
-  // Resolve user ID even if module state hasn't caught up yet
   let userId = currentUserId;
   if (!userId && supabase) {
     const { data } = await supabase.auth.getUser();
@@ -472,6 +466,9 @@ export async function syncFromSupabase(): Promise<void> {
       .eq('user_id', userId);
 
     if (error || !data) return;
+
+    // Abort if the signed-in user changed while the query was in flight.
+    if (currentUserId !== userId) return;
 
     const store = loadStore();
     const remoteByKey = new Map<string, LineProgress>();

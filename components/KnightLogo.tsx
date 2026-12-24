@@ -1,4 +1,3 @@
-import React from "react";
 
 type RookIconProps = {
   /** Width and height of the icon, in pixels */

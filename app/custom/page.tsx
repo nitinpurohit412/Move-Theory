@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { Chess } from 'chess.js';
 import { Chessboard } from 'react-chessboard';
@@ -27,23 +27,6 @@ import {
   loadCustomOpenings,
 } from '@/lib/custom-openings';
 
-function useResponsiveBoardWidth(max = 480) {
-  const [width, setWidth] = useState(max);
-
-  useEffect(() => {
-    const update = () => {
-      const available = window.innerWidth - 56;
-      setWidth(Math.min(max, Math.max(260, available)));
-    };
-
-    update();
-    window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
-  }, [max]);
-
-  return width;
-}
-
 function pieceAt(game: Chess, square: string) {
   for (const row of game.board()) {
     for (const cell of row) {
@@ -65,7 +48,23 @@ export default function CustomOpeningPage() {
   const [lineName, setLineName] = useState('');
   const [idea, setIdea] = useState('');
 
-  const boardWidth = useResponsiveBoardWidth(480);
+  const boardOuterRef = useRef<HTMLDivElement>(null);
+  const [boardWidth, setBoardWidth] = useState(0);
+
+  useEffect(() => {
+    const el = boardOuterRef.current;
+    if (!el) return;
+
+    const update = () => {
+      const available = el.clientWidth - 22;
+      setBoardWidth(Math.max(0, Math.min(480, Math.floor(available))));
+    };
+
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   useEffect(() => {
     const refresh = () => setCustomOpenings(loadCustomOpenings());
@@ -237,7 +236,7 @@ export default function CustomOpeningPage() {
   }
 
   return (
-    <main className="mx-auto max-w-[1160px] px-6 py-9 pb-22">
+    <main className="mx-auto max-w-[1160px] px-3 py-7 pb-10 sm:px-6 sm:py-9">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <Link
@@ -258,27 +257,36 @@ export default function CustomOpeningPage() {
       </div>
 
       <div className="flex flex-wrap items-start gap-5">
-        <motion.div
-          layout
-          className="shrink-0 rounded-[18px] border border-[#E3E0D7] bg-white p-2.5 shadow-[0_2px_10px_rgba(48,58,52,0.05)]"
-          style={{ width: boardWidth + 20 }}
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25 }}
-        >
-          <Chessboard
-            position={fen}
-            onPieceDrop={onPieceDrop}
-            onSquareClick={handleSquareClick}
-            customSquareStyles={squareStyles}
-            boardOrientation={side}
-            arePiecesDraggable
-            boardWidth={boardWidth}
-            customDarkSquareStyle={{ backgroundColor: '#929d91' }}
-            customLightSquareStyle={{ backgroundColor: '#f0e9dc' }}
-            customBoardStyle={{ borderRadius: '10px', overflow: 'hidden' }}
-          />
-        </motion.div>
+        <div ref={boardOuterRef} className="w-full max-w-[502px] shrink-0">
+          <motion.div
+            className="rounded-[18px] border border-[#E3E0D7] bg-white p-2.5 shadow-[0_2px_10px_rgba(48,58,52,0.05)]"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.25 }}
+          >
+            {boardWidth > 0 ? (
+              <div
+                className="relative"
+                style={{ width: boardWidth, height: boardWidth }}
+              >
+                <Chessboard
+                  position={fen}
+                  onPieceDrop={onPieceDrop}
+                  onSquareClick={handleSquareClick}
+                  customSquareStyles={squareStyles}
+                  boardOrientation={side}
+                  arePiecesDraggable
+                  boardWidth={boardWidth}
+                  customDarkSquareStyle={{ backgroundColor: '#929d91' }}
+                  customLightSquareStyle={{ backgroundColor: '#f0e9dc' }}
+                  customBoardStyle={{ borderRadius: '10px', overflow: 'hidden' }}
+                />
+              </div>
+            ) : (
+              <div className="aspect-square w-full" />
+            )}
+          </motion.div>
+        </div>
 
         <aside className="flex min-w-[290px] max-w-[540px] flex-1 basis-[340px] flex-col gap-3.5 rounded-[14px] border border-[#E3E0D7] bg-white p-5 shadow-[0_2px_10px_rgba(48,58,52,0.05)]">
           <div className="flex flex-col gap-1.5 rounded-xl border border-[#E3E0D7] bg-[#EAECE5] px-3.5 py-3">

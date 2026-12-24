@@ -41,7 +41,7 @@ async function TrainContent({
       line && opening.lines.some((l) => l.id === line) ? line : undefined;
 
     return (
-      <main className="mx-auto max-w-[1160px] px-3 py-7 pb-22 sm:px-6 sm:py-9">
+      <main className="mx-auto max-w-[1160px] px-3 py-7 pb-10 sm:px-6 sm:py-9">
         <Trainer
           key={`${opening.id}:${focusLineId ?? 'all'}`}
           opening={opening}

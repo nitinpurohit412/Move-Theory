@@ -9,7 +9,6 @@ import {
   Clock,
   Play,
   RotateCcw,
-  Sparkles,
   Trophy,
   X,
 } from "lucide-react";
@@ -200,7 +199,7 @@ export default function ReviewPage() {
 
   if (!store || !customOpenings) {
     return (
-      <main className="mx-auto max-w-[1160px] px-6 py-9 pb-22">
+      <main className="mx-auto max-w-[1160px] px-3 py-7 pb-10 sm:px-6 sm:py-9">
         {pageHead}
         <ReviewSkeleton />
       </main>
@@ -208,45 +207,14 @@ export default function ReviewPage() {
   }
 
   const progressStore = store;
-  const customList = customOpenings;
-  const allOpenings = [...OPENINGS, ...customList];
 
   const global = getGlobalStats(progressStore);
   const dueItems = getDueItems(progressStore);
   const upcomingItems = getUpcomingItems(progressStore);
   const masteredItems = getMasteredItems(progressStore);
 
-  const practicedKeys = new Set(
-    Object.values(progressStore.lines)
-      .filter((l) => l.correctMoves + l.wrongMoves > 0)
-      .map((l) => `${l.openingId}::${l.lineId}`),
-  );
-
-  const suggestions: {
-    openingId: string;
-    openingName: string;
-    lineId: string;
-    lineName: string;
-    side: "white" | "black";
-  }[] = [];
-
-  for (const opening of allOpenings) {
-    for (const line of opening.lines) {
-      const key = `${opening.id}::${line.id}`;
-      if (!practicedKeys.has(key)) {
-        suggestions.push({
-          openingId: opening.id,
-          openingName: opening.name,
-          lineId: line.id,
-          lineName: line.name,
-          side: opening.side,
-        });
-      }
-    }
-  }
-
   return (
-    <main className="mx-auto max-w-[1160px] px-6 py-9 pb-22">
+    <main className="mx-auto max-w-[1160px] px-3 py-7 pb-10 sm:px-6 sm:py-9">
       {pageHead}
 
       <div className="my-2 grid grid-cols-2 gap-3.5 md:grid-cols-4">
@@ -352,43 +320,6 @@ export default function ReviewPage() {
         </div>
       )}
 
-      <h2 className="mt-8 mb-3.5 flex items-center gap-2 text-[19px] font-bold text-[#303A34]">
-        <Sparkles size={18} color="#829580" />
-        Next up ({suggestions.length})
-      </h2>
-      {suggestions.length === 0 ? (
-        <div className="rounded-[14px] border border-dashed border-[#d6d2c7] bg-[#EAECE5] p-6 text-center text-sm text-[#707970]">
-          You’ve practiced every line at least once. Nice work.
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {suggestions.map((s, i) => (
-            <motion.div
-              key={`${s.openingId}::${s.lineId}`}
-              className="flex flex-col gap-1.5 rounded-[14px] border border-[#E3E0D7] bg-white px-4 py-3.5 shadow-[0_2px_10px_rgba(48,58,52,0.05)]"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: Math.min(i * 0.03, 0.25) }}
-            >
-              <div className="text-sm font-bold text-[#303A34]">
-                {s.lineName}
-              </div>
-              <div className="text-xs text-[#707970]">
-                {s.openingName} · {s.side}
-              </div>
-              <Link
-                href={`/train/${s.openingId}?line=${s.lineId}`}
-                className="mt-1.5 inline-flex items-center justify-center gap-2 rounded-[10px] border border-[#E3E0D7] bg-transparent px-3.5 py-2 text-sm font-semibold text-[#303A34] transition-colors hover:bg-[#EAECE5]"
-              >
-                <Play size={14} />
-                Practice line
-              </Link>
-            </motion.div>
-          ))}
-        </div>
-      )}
-
-      {/* Reset confirmation modal */}
       <AnimatePresence>
         {showResetModal && (
           <motion.div

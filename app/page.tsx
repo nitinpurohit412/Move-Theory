@@ -35,10 +35,8 @@ import StreakBadge from "@/components/StreakBadge";
 function cleanVariationName(openingName: string, lineName: string) {
   let text = lineName.trim();
 
-  // Remove parentheticals that contain moves/dots/numbers like (3.Nc3 dxe4 ...)
   text = text.replace(/\s*\([^)]*(?:\d|\.\.\.)[^)]*\)/g, "");
 
-  // Clean common "vs ...move" patterns
   text = text
     .replace(/^main line\s+vs\s+.*$/i, "Main line")
     .replace(
@@ -55,7 +53,6 @@ function cleanVariationName(openingName: string, lineName: string) {
     .replace(/\s+/g, " ")
     .trim();
 
-  // If the variation repeats the opening name or is empty, give a neat fallback
   if (
     !text ||
     text.toLowerCase() === openingName.toLowerCase() ||
@@ -97,7 +94,6 @@ export default function HomePage() {
     };
   }, []);
 
-  // Always call useMemo before any early return
   const nextDrill = useMemo(() => {
     if (!store || !customOpenings) return null;
 
@@ -110,7 +106,6 @@ export default function HomePage() {
         .map((l) => `${l.openingId}::${l.lineId}`),
     );
 
-    // 1. Weakest due line
     if (dueItems.length > 0) {
       const weakestDue = [...dueItems].sort(
         (a, b) => a.accuracy - b.accuracy,
@@ -131,7 +126,6 @@ export default function HomePage() {
       }
     }
 
-    // 2. First unpracticed line
     for (const opening of allOpenings) {
       for (const line of opening.lines) {
         const key = `${opening.id}::${line.id}`;
@@ -150,7 +144,6 @@ export default function HomePage() {
       }
     }
 
-    // 3. Weakest practiced line
     const allPracticed = Object.values(store.lines)
       .filter((l) => l.correctMoves + l.wrongMoves > 0)
       .map((l) => ({
@@ -213,7 +206,7 @@ export default function HomePage() {
 
   if (!store || !customOpenings) {
     return (
-      <main className="mx-auto max-w-[1160px] px-6 py-9 pb-22">
+      <main className="mx-auto max-w-[1160px] px-3 py-7 pb-10 sm:px-6 sm:py-9">
         {pageHead}
         <HomeSkeleton />
       </main>
@@ -331,7 +324,7 @@ export default function HomePage() {
   }
 
   return (
-    <main className="mx-auto max-w-[1160px] px-6 py-9 pb-22">
+    <main className="mx-auto max-w-[1160px] px-3 py-7 pb-10 sm:px-6 sm:py-9">
       {pageHead}
 
       {dueTotal > 0 && (
@@ -417,7 +410,6 @@ export default function HomePage() {
         </motion.div>
       </div>
 
-      {/* Recommended next drill — cleaner, opening-first */}
       <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <StreakBadge variant="card" />
 
@@ -428,7 +420,7 @@ export default function HomePage() {
             transition={{ delay: 0.16 }}
             className="flex flex-wrap items-center justify-between gap-5 rounded-[16px] border border-[#E3E0D7] bg-white p-5 shadow-[0_2px_10px_rgba(48,58,52,0.05)]"
           >
-            <div className="flex min-w-[260px] flex-1 items-center gap-4">
+            <div className="flex min-w-0 flex-1 items-center gap-4">
               <div className="grid h-12 w-12 shrink-0 place-items-center rounded-[14px] bg-[#B96852]/12 text-[#B96852]">
                 <Target size={24} />
               </div>

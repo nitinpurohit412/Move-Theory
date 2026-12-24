@@ -9,7 +9,7 @@ export type StreakData = {
   userId: string | null;
   currentStreak: number;
   longestStreak: number;
-  lastActiveDate: string | null; // YYYY-MM-DD local date
+  lastActiveDate: string | null;
   totalActiveDays: number;
   updatedAt: number;
 };
@@ -47,9 +47,6 @@ export function loadStreak(): StreakData {
     const owner = typeof parsed.userId === 'string' ? parsed.userId : null;
     const currentUserId = getCurrentUserId();
 
-    // Never expose a streak owned by one account to a different account
-    // (or to an anonymous/signed-out session). Anonymous data (owner === null)
-    // is still allowed to carry over into a signed-in account.
     if (owner && owner !== currentUserId) {
       return { ...DEFAULT_STREAK };
     }
@@ -127,8 +124,6 @@ export function recordActivity(): {
   const userId = getCurrentUserId();
   let data = loadStreak();
 
-  // Defensive: loadStreak() already filters foreign data, but keep this
-  // guard in case a caller ever feeds in a stale store.
   if (data.userId && data.userId !== userId) {
     data = { ...DEFAULT_STREAK, userId };
   }
@@ -177,7 +172,6 @@ async function pushStreakToSupabase(data: StreakData) {
   const userId = data.userId ?? currentUserId;
   if (!userId) return;
 
-  // Never write a streak under an account that isn't the active session.
   if (currentUserId && userId !== currentUserId) return;
 
   try {
@@ -212,8 +206,9 @@ export async function syncStreakFromSupabase() {
 
     if (error) return;
 
-    // loadStreak() now returns DEFAULT for foreign data, so `local` is
-    // already safe to merge — this is just an extra guard.
+    // Abort if the signed-in user changed while the query was in flight.
+    if (getCurrentUserId() !== userId) return;
+
     let local = loadStreak();
     if (local.userId && local.userId !== userId) {
       local = { ...DEFAULT_STREAK };

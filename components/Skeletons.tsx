@@ -15,8 +15,8 @@ export function OpeningCardSkeleton() {
   return (
     <div className="flex flex-col gap-3 rounded-[14px] border border-[#E3E0D7] bg-white p-5 shadow-[0_2px_10px_rgba(48,58,52,0.05)]">
       <div className="flex items-center justify-between gap-2.5">
-        <Bone className="h-5 w-[150px]" />
-        <Bone className="h-[22px] w-16 rounded-full" />
+        <Bone className="h-5 w-[150px] max-w-[60%]" />
+        <Bone className="h-[22px] w-16 shrink-0 rounded-full" />
       </div>
       <Bone className="h-[13px] w-full" />
       <Bone className="h-[13px] w-[70%]" />
@@ -37,9 +37,9 @@ export function ReviewItemSkeleton() {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3.5 rounded-[14px] border border-[#E3E0D7] bg-white px-[17px] py-[15px] shadow-[0_2px_10px_rgba(48,58,52,0.05)]">
       <div className="flex min-w-[240px] flex-1 flex-col gap-2">
-        <div className="flex items-center gap-2">
-          <Bone className="h-[18px] w-[190px]" />
-          <Bone className="h-[22px] w-[86px] rounded-full" />
+        <div className="flex flex-wrap items-center gap-2">
+          <Bone className="h-[18px] w-[190px] max-w-full" />
+          <Bone className="h-[22px] w-[86px] shrink-0 rounded-full" />
         </div>
         <Bone className="h-3 w-[80%]" />
         <Bone className="h-2 w-full rounded-full" />

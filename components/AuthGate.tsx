@@ -46,7 +46,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     } else if (user && isAuthPage) {
       router.replace("/");
     }
-  }, [user, loading, isAuthPage, router, pathname, mounted]);
+  }, [user, loading, isAuthPage, router, mounted]);
 
   // Auth pages: always render children immediately so Next.js can prerender them.
   if (isAuthPage) {
@@ -70,6 +70,8 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     <>
       <div
         className={locked ? "pointer-events-none select-none opacity-0" : ""}
+        aria-hidden={locked || undefined}
+        inert={locked || undefined}
       >
         {children}
       </div>

@@ -3,12 +3,14 @@
 import { useEffect, useState } from 'react';
 import { Flame } from 'lucide-react';
 import { getStreakSummary, STREAK_EVENT } from '@/lib/streak';
+import { useAuth } from '@/components/AuthProvider';
 
 export default function StreakBadge({
   variant = 'nav',
 }: {
   variant?: 'nav' | 'pill' | 'card';
 }) {
+  const { user } = useAuth();
   const [mounted, setMounted] = useState(false);
   const [streak, setStreak] = useState(0);
   const [longestStreak, setLongestStreak] = useState(0);
@@ -33,7 +35,7 @@ export default function StreakBadge({
       window.removeEventListener(STREAK_EVENT, refresh);
       window.removeEventListener('storage', refresh);
     };
-  }, []);
+  }, [user?.id]);
 
   if (!mounted) return null;
 
@@ -73,13 +75,13 @@ export default function StreakBadge({
 
   // Card variant for Home page
   return (
-    <div className="flex items-center justify-between gap-4 rounded-[16px] border border-[#E3E0D7] bg-white p-5 shadow-[0_2px_10px_rgba(48,58,52,0.05)]">
-      <div className="flex items-center gap-3.5">
+    <div className="flex flex-wrap items-center justify-between gap-4 rounded-[16px] border border-[#E3E0D7] bg-white p-5 shadow-[0_2px_10px_rgba(48,58,52,0.05)]">
+      <div className="flex min-w-0 flex-1 items-center gap-3.5">
         <div className="grid h-12 w-12 shrink-0 place-items-center rounded-[14px] bg-[#B96852]/12 text-[#B96852]">
           <Flame size={24} />
         </div>
 
-        <div>
+        <div className="min-w-0">
           <div className="text-[28px] font-bold leading-none tracking-tight text-[#303A34]">
             {streak}
           </div>
