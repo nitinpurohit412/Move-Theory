@@ -20,6 +20,11 @@ export type LineProgress = {
 
 export type Store = { lines: Record<string, LineProgress> };
 
+type StoreEnvelope = {
+  ownerId?: string | null;
+  lines?: Record<string, Partial<LineProgress>>;
+};
+
 export const PROGRESS_EVENT = 'opening-trainer:progress';
 
 const KEY = 'opening-trainer:progress:v1';
@@ -81,11 +86,18 @@ export function loadStore(): Store {
     const raw = window.localStorage.getItem(KEY);
     if (!raw) return { lines: {} };
 
-    const parsed = JSON.parse(raw) as {
-      lines?: Record<string, Partial<LineProgress>>;
-    } | null;
-
+    const parsed = JSON.parse(raw) as StoreEnvelope | null;
     if (!parsed?.lines) return { lines: {} };
+
+    const owner = parsed.ownerId ?? null;
+
+    // Strict ownership check: signed-in data never loads while signed out,
+    // and signed-out/legacy data never loads for a signed-in user.
+    // Anything that doesn't match is ignored; syncFromSupabase() then
+    // rebuilds the store from the signed-in user's cloud rows.
+    if (owner !== currentUserId) {
+      return { lines: {} };
+    }
 
     const lines: Record<string, LineProgress> = {};
     for (const [key, val] of Object.entries(parsed.lines)) {
@@ -103,7 +115,22 @@ export function saveStore(store: Store) {
   if (typeof window === 'undefined') return;
 
   try {
-    window.localStorage.setItem(KEY, JSON.stringify(store));
+    const envelope: StoreEnvelope = {
+      ownerId: currentUserId,
+      lines: store.lines,
+    };
+    window.localStorage.setItem(KEY, JSON.stringify(envelope));
+    window.dispatchEvent(new Event(PROGRESS_EVENT));
+  } catch {
+    // ignore
+  }
+}
+
+export function clearLocalProgress() {
+  if (typeof window === 'undefined') return;
+
+  try {
+    window.localStorage.removeItem(KEY);
     window.dispatchEvent(new Event(PROGRESS_EVENT));
   } catch {
     // ignore
@@ -137,8 +164,7 @@ export async function clearStore(): Promise<{ error: string | null }> {
     }
   }
 
-  window.localStorage.removeItem(KEY);
-  window.dispatchEvent(new Event(PROGRESS_EVENT));
+  clearLocalProgress();
   return { error: null };
 }
 

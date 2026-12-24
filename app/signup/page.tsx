@@ -34,10 +34,7 @@ export default function SignupPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const strength = useMemo(
-    () => checkPassword(password, username, email),
-    [password, username, email],
-  );
+ const strength = useMemo(() => checkPassword(password), [password]);
 
   const passwordsMatch =
     confirmPassword.length > 0 && password === confirmPassword;

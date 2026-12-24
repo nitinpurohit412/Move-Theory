@@ -44,9 +44,18 @@ export function loadStreak(): StreakData {
     if (!raw) return { ...DEFAULT_STREAK };
 
     const parsed = JSON.parse(raw) as Partial<StreakData>;
+    const owner = typeof parsed.userId === 'string' ? parsed.userId : null;
+    const currentUserId = getCurrentUserId();
+
+    // Never expose a streak owned by one account to a different account
+    // (or to an anonymous/signed-out session). Anonymous data (owner === null)
+    // is still allowed to carry over into a signed-in account.
+    if (owner && owner !== currentUserId) {
+      return { ...DEFAULT_STREAK };
+    }
 
     return {
-      userId: typeof parsed.userId === 'string' ? parsed.userId : null,
+      userId: owner,
       currentStreak:
         typeof parsed.currentStreak === 'number' ? parsed.currentStreak : 0,
       longestStreak:
@@ -118,8 +127,9 @@ export function recordActivity(): {
   const userId = getCurrentUserId();
   let data = loadStreak();
 
-  // Safety: never mix streaks between accounts on the same browser
-  if (data.userId && userId && data.userId !== userId) {
+  // Defensive: loadStreak() already filters foreign data, but keep this
+  // guard in case a caller ever feeds in a stale store.
+  if (data.userId && data.userId !== userId) {
     data = { ...DEFAULT_STREAK, userId };
   }
 
@@ -163,8 +173,12 @@ export function recordActivity(): {
 async function pushStreakToSupabase(data: StreakData) {
   if (!supabase) return;
 
-  const userId = data.userId ?? getCurrentUserId();
+  const currentUserId = getCurrentUserId();
+  const userId = data.userId ?? currentUserId;
   if (!userId) return;
+
+  // Never write a streak under an account that isn't the active session.
+  if (currentUserId && userId !== currentUserId) return;
 
   try {
     await supabase.from('user_streaks').upsert(
@@ -198,6 +212,8 @@ export async function syncStreakFromSupabase() {
 
     if (error) return;
 
+    // loadStreak() now returns DEFAULT for foreign data, so `local` is
+    // already safe to merge — this is just an extra guard.
     let local = loadStreak();
     if (local.userId && local.userId !== userId) {
       local = { ...DEFAULT_STREAK };

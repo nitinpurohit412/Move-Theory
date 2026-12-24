@@ -3,7 +3,11 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
-import { setCurrentUserId, syncFromSupabase } from "@/lib/storage";
+import {
+  setCurrentUserId,
+  syncFromSupabase,
+  clearLocalProgress,
+} from "@/lib/storage";
 import { resetLocalStreak, syncStreakFromSupabase } from "@/lib/streak";
 
 type AuthResult = { error: string | null };
@@ -47,6 +51,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           void syncFromSupabase().catch(() => {});
           void syncStreakFromSupabase().catch(() => {});
         }, 0);
+      } else {
+        clearLocalProgress();
+        resetLocalStreak();
       }
     }
 
@@ -72,6 +79,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           void syncFromSupabase().catch(() => {});
           void syncStreakFromSupabase().catch(() => {});
         }, 0);
+      } else {
+        // canonical sign-out path (button or token expiry)
+        clearLocalProgress();
+        resetLocalStreak();
       }
     });
 
@@ -124,6 +135,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // ignore
     }
     setCurrentUserId(null);
+    clearLocalProgress();
     resetLocalStreak();
     setUser(null);
   }

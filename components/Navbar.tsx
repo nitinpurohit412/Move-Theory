@@ -34,7 +34,7 @@ export default function Navbar() {
       window.removeEventListener(PROGRESS_EVENT, refresh);
       window.removeEventListener("storage", refresh);
     };
-  }, []);
+  }, [user?.id]);
 
   const isOpenings = pathname === "/" || pathname.startsWith("/train");
   const isReview = pathname.startsWith("/review");
