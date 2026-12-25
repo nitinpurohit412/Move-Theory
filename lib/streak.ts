@@ -23,6 +23,14 @@ const DEFAULT_STREAK: StreakData = {
   updatedAt: 0,
 };
 
+let syncedForUserId: string | null = null;
+let syncInFlight: Promise<void> | null = null;
+let syncInFlightUserId: string | null = null;
+
+export function resetStreakSyncState() {
+  syncedForUserId = null;
+}
+
 export function getLocalDateString(date = new Date()): string {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
@@ -132,6 +140,9 @@ export function recordActivity(): {
   const yesterday = getYesterdayDateString();
 
   if (data.lastActiveDate === today) {
+    if (userId && syncedForUserId !== userId) {
+      void syncStreakFromSupabase();
+    }
     return {
       incremented: false,
       streak: data.currentStreak,
@@ -155,7 +166,14 @@ export function recordActivity(): {
   };
 
   saveStreak(updated);
-  void pushStreakToSupabase(updated);
+
+  if (userId) {
+    if (syncedForUserId === userId) {
+      void pushStreakToSupabase(updated);
+    } else {
+      void syncStreakFromSupabase();
+    }
+  }
 
   return {
     incremented: true,
@@ -165,17 +183,16 @@ export function recordActivity(): {
   };
 }
 
-async function pushStreakToSupabase(data: StreakData) {
-  if (!supabase) return;
+async function pushStreakToSupabase(data: StreakData): Promise<boolean> {
+  if (!supabase) return false;
 
   const currentUserId = getCurrentUserId();
   const userId = data.userId ?? currentUserId;
-  if (!userId) return;
-
-  if (currentUserId && userId !== currentUserId) return;
+  if (!userId) return false;
+  if (currentUserId && userId !== currentUserId) return false;
 
   try {
-    await supabase.from('user_streaks').upsert(
+    const { error } = await supabase.from('user_streaks').upsert(
       {
         user_id: userId,
         current_streak: data.currentStreak,
@@ -186,75 +203,195 @@ async function pushStreakToSupabase(data: StreakData) {
       },
       { onConflict: 'user_id' }
     );
-  } catch {
-    // ignore if table not created or network error
+
+    if (error) {
+      console.error('[streak] Supabase upsert failed:', error);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error('[streak] Supabase upsert threw:', err);
+    return false;
   }
 }
 
-export async function syncStreakFromSupabase() {
+function mergeStreakData(
+  local: StreakData,
+  remote: StreakData,
+  userId: string
+): StreakData {
+  if (!local.lastActiveDate) {
+    return { ...remote, userId };
+  }
+  if (!remote.lastActiveDate) {
+    return { ...local, userId };
+  }
+
+  const today = getLocalDateString();
+  const yesterday = getYesterdayDateString();
+  const lDate = local.lastActiveDate;
+  const rDate = remote.lastActiveDate;
+
+  if (lDate === rDate) {
+    const currentStreak = Math.max(local.currentStreak, remote.currentStreak);
+    return {
+      userId,
+      currentStreak,
+      longestStreak: Math.max(
+        local.longestStreak,
+        remote.longestStreak,
+        currentStreak
+      ),
+      lastActiveDate: lDate,
+      totalActiveDays: Math.max(local.totalActiveDays, remote.totalActiveDays),
+      updatedAt: Math.max(local.updatedAt, remote.updatedAt),
+    };
+  }
+
+  if (lDate === today && rDate === yesterday) {
+    const currentStreak = remote.currentStreak + 1;
+    return {
+      userId,
+      currentStreak,
+      longestStreak: Math.max(
+        remote.longestStreak,
+        local.longestStreak,
+        currentStreak
+      ),
+      lastActiveDate: today,
+      totalActiveDays: Math.max(
+        remote.totalActiveDays + 1,
+        local.totalActiveDays
+      ),
+      updatedAt: Math.max(local.updatedAt, remote.updatedAt),
+    };
+  }
+
+  if (rDate === today) {
+    return {
+      userId,
+      currentStreak: remote.currentStreak,
+      longestStreak: Math.max(
+        remote.longestStreak,
+        local.longestStreak,
+        remote.currentStreak
+      ),
+      lastActiveDate: today,
+      totalActiveDays: Math.max(remote.totalActiveDays, local.totalActiveDays),
+      updatedAt: Math.max(local.updatedAt, remote.updatedAt),
+    };
+  }
+
+  if (lDate === today) {
+    return {
+      userId,
+      currentStreak: local.currentStreak,
+      longestStreak: Math.max(
+        remote.longestStreak,
+        local.longestStreak,
+        local.currentStreak
+      ),
+      lastActiveDate: today,
+      totalActiveDays: Math.max(
+        remote.totalActiveDays + 1,
+        local.totalActiveDays
+      ),
+      updatedAt: Math.max(local.updatedAt, remote.updatedAt),
+    };
+  }
+
+  const localTime = new Date(lDate).getTime();
+  const remoteTime = new Date(rDate).getTime();
+  if (remoteTime > localTime) {
+    return {
+      ...remote,
+      userId,
+      longestStreak: Math.max(remote.longestStreak, local.longestStreak),
+      totalActiveDays: Math.max(remote.totalActiveDays, local.totalActiveDays),
+      updatedAt: Math.max(local.updatedAt, remote.updatedAt),
+    };
+  }
+  return {
+    ...local,
+    userId,
+    longestStreak: Math.max(local.longestStreak, remote.longestStreak),
+    totalActiveDays: Math.max(local.totalActiveDays, remote.totalActiveDays),
+    updatedAt: Math.max(local.updatedAt, remote.updatedAt),
+  };
+}
+
+export async function syncStreakFromSupabase(): Promise<void> {
   if (!supabase) return;
 
   const userId = getCurrentUserId();
   if (!userId) return;
 
-  try {
-    const { data, error } = await supabase
-      .from('user_streaks')
-      .select('*')
-      .eq('user_id', userId)
-      .maybeSingle();
-
-    if (error) return;
-
-    // Abort if the signed-in user changed while the query was in flight.
-    if (getCurrentUserId() !== userId) return;
-
-    let local = loadStreak();
-    if (local.userId && local.userId !== userId) {
-      local = { ...DEFAULT_STREAK };
-    }
-
-    if (!data) {
-      if (local.lastActiveDate) {
-        await pushStreakToSupabase({ ...local, userId });
-      }
-      return;
-    }
-
-    const remote: StreakData = {
-      userId,
-      currentStreak: Number(data.current_streak ?? 0),
-      longestStreak: Number(data.longest_streak ?? 0),
-      lastActiveDate: data.last_active_date
-        ? String(data.last_active_date)
-        : null,
-      totalActiveDays: Number(data.total_active_days ?? 0),
-      updatedAt: data.updated_at
-        ? new Date(data.updated_at).getTime()
-        : 0,
-    };
-
-    const localTime = local.lastActiveDate
-      ? new Date(local.lastActiveDate).getTime()
-      : 0;
-    const remoteTime = remote.lastActiveDate
-      ? new Date(remote.lastActiveDate).getTime()
-      : 0;
-
-    const remoteWins =
-      remoteTime > localTime ||
-      (remoteTime === localTime && remote.longestStreak > local.longestStreak);
-
-    const merged: StreakData = remoteWins
-      ? remote
-      : { ...local, userId };
-
-    saveStreak(merged);
-
-    if (!remoteWins && local.lastActiveDate) {
-      await pushStreakToSupabase(merged);
-    }
-  } catch {
-    // ignore
+  if (syncInFlight && syncInFlightUserId === userId) {
+    return syncInFlight;
   }
+
+  syncInFlightUserId = userId;
+  const run = (async () => {
+    try {
+      const { data, error } = await supabase
+        .from('user_streaks')
+        .select('*')
+        .eq('user_id', userId)
+        .maybeSingle();
+
+      if (error) {
+        console.error('[streak] Supabase select failed:', error);
+        return;
+      }
+      if (getCurrentUserId() !== userId) return;
+
+      let local = loadStreak();
+      if (local.userId && local.userId !== userId) {
+        local = { ...DEFAULT_STREAK };
+      }
+
+      if (!data) {
+        if (local.lastActiveDate) {
+          const ok = await pushStreakToSupabase({ ...local, userId });
+          if (ok) syncedForUserId = userId;
+        } else {
+          syncedForUserId = userId;
+        }
+        return;
+      }
+
+      const remote: StreakData = {
+        userId,
+        currentStreak: Number(data.current_streak ?? 0),
+        longestStreak: Number(data.longest_streak ?? 0),
+        lastActiveDate: data.last_active_date
+          ? String(data.last_active_date)
+          : null,
+        totalActiveDays: Number(data.total_active_days ?? 0),
+        updatedAt: data.updated_at
+          ? new Date(data.updated_at).getTime()
+          : 0,
+      };
+
+      const merged = mergeStreakData(local, remote, userId);
+      saveStreak(merged);
+
+      if (local.lastActiveDate) {
+        const ok = await pushStreakToSupabase(merged);
+        if (ok) syncedForUserId = userId;
+      } else {
+        syncedForUserId = userId;
+      }
+    } catch (err) {
+      console.error('[streak] sync threw:', err);
+    } finally {
+      if (syncInFlightUserId === userId) {
+        syncInFlight = null;
+        syncInFlightUserId = null;
+      }
+    }
+  })();
+
+  syncInFlight = run;
+  return run;
 }

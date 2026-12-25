@@ -90,7 +90,7 @@ export default function SignupPage() {
     // /login with no explanation otherwise).
     if (res.needsConfirmation) {
       setSuccess(
-        "Check your email for a confirmation link, then log in.",
+        "Account created. Check your email (including spam/junk) for the confirmation link.",
       );
       setPassword("");
       setConfirmPassword("");

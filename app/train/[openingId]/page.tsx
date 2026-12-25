@@ -2,6 +2,10 @@ import { Suspense } from 'react';
 import { OPENINGS } from '@/data/openings';
 import Trainer from '@/components/Trainer';
 import CustomOpeningTrainer from '@/components/CustomOpeningTrainer';
+import {
+  getOpeningFamily,
+  type FamilyVariation,
+} from '@/lib/opening-families';
 
 export default function TrainPage({
   params,
@@ -40,12 +44,27 @@ async function TrainContent({
     const focusLineId =
       line && opening.lines.some((l) => l.id === line) ? line : undefined;
 
+    const family = getOpeningFamily(opening.name);
+    const familyOpenings = OPENINGS.filter(
+      (o) => getOpeningFamily(o.name) === family
+    );
+    const familyVariations: FamilyVariation[] = familyOpenings.flatMap((o) =>
+      o.lines.map((l) => ({
+        openingId: o.id,
+        openingName: o.name,
+        lineId: l.id,
+        lineName: l.name,
+        side: o.side,
+      }))
+    );
+
     return (
       <main className="mx-auto max-w-[1160px] px-3 py-7 pb-10 sm:px-6 sm:py-9">
         <Trainer
           key={`${opening.id}:${focusLineId ?? 'all'}`}
           opening={opening}
           focusLineId={focusLineId}
+          familyVariations={familyVariations}
         />
       </main>
     );

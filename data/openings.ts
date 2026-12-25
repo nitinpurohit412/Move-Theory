@@ -1,3 +1,5 @@
+import dataset from "@/data/openings.json";
+
 export type OpeningLine = {
   id: string;
   name: string;
@@ -15,7 +17,7 @@ export type Opening = {
   lines: OpeningLine[];
 };
 
-export const OPENINGS: Opening[] = [
+const CURATED_OPENINGS: Opening[] = [
   {
     id: 'london',
     name: 'London System',
@@ -799,3 +801,64 @@ export const OPENINGS: Opening[] = [
     ],
   },
 ];
+
+
+// ---- Dataset adapter ----
+
+type RawDatasetOpening = {
+  name: string;
+  eco: string;
+  moves: string;
+  side: "white" | "black" | "either";
+  description?: string;
+  white_ideas?: string;
+  black_ideas?: string;
+};
+
+function splitMoves(san: string): string[] {
+  return san
+    .trim()
+    .split(/\s+/)
+    .map((token) => token.replace(/^\d+\.+/, "").trim())
+    .filter(Boolean);
+}
+
+function adaptDataset(raw: RawDatasetOpening[]): Opening[] {
+  return raw.map((item, index) => {
+    const id = `ds-${item.eco.toLowerCase()}-${index}`;
+    const idea =
+      item.side === "black"
+        ? item.black_ideas || item.white_ideas || item.description || ""
+        : item.white_ideas || item.black_ideas || item.description || "";
+
+    const side: "white" | "black" =
+      item.side === "black" ? "black" : "white";
+
+    const opening: Opening = {
+      id,
+      name: item.name,
+      side,
+      description: item.description ?? "",
+      lines: [
+        {
+          id: `${id}-main`,
+          name: "Main line",
+          idea,
+          moves: splitMoves(item.moves),
+        },
+      ],
+    };
+
+    return opening;
+  });
+}
+
+const curatedNames = new Set(
+  CURATED_OPENINGS.map((o) => o.name.toLowerCase()),
+);
+
+const DATASET_ONLY = adaptDataset(dataset as RawDatasetOpening[]).filter(
+  (o) => !curatedNames.has(o.name.toLowerCase()),
+);
+
+export const OPENINGS: Opening[] = [...CURATED_OPENINGS, ...DATASET_ONLY];

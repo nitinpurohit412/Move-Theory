@@ -5,10 +5,15 @@ import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import {
   setCurrentUserId,
+  getCurrentUserId,
   syncFromSupabase,
-  clearLocalProgress,
+  PROGRESS_EVENT,
 } from "@/lib/storage";
-import { resetLocalStreak, syncStreakFromSupabase } from "@/lib/streak";
+import {
+  syncStreakFromSupabase,
+  resetStreakSyncState,
+  STREAK_EVENT,
+} from "@/lib/streak";
 import { CUSTOM_EVENT } from "@/lib/custom-openings";
 
 type AuthResult = { error: string | null };
@@ -29,6 +34,13 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+function notifyLocalDataChanged() {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event(PROGRESS_EVENT));
+  window.dispatchEvent(new Event(STREAK_EVENT));
+  window.dispatchEvent(new Event(CUSTOM_EVENT));
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -42,24 +54,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let active = true;
     let settled = false;
 
-    function finish(u: User | null) {
-      if (!active || settled) return;
-      settled = true;
+    function applyUser(u: User | null) {
+      const nextId = u?.id ?? null;
+      // If the signed-in user actually changed, reset streak sync state so
+      // the new session re-syncs from Supabase before pushing anything.
+      if (getCurrentUserId() !== nextId) {
+        resetStreakSyncState();
+      }
+      setCurrentUserId(nextId);
       setUser(u);
-      setCurrentUserId(u?.id ?? null);
       setLoading(false);
+
       if (u) {
         setTimeout(() => {
           void syncFromSupabase().catch(() => {});
           void syncStreakFromSupabase().catch(() => {});
         }, 0);
       } else {
-        clearLocalProgress();
-        resetLocalStreak();
-        // Custom openings are owner-tagged and not cleared — firing the
-        // event just makes listeners re-read (owner mismatch → empty list).
-        window.dispatchEvent(new Event(CUSTOM_EVENT));
+        notifyLocalDataChanged();
       }
+    }
+
+    function finish(u: User | null) {
+      if (!active || settled) return;
+      settled = true;
+      applyUser(u);
     }
 
     const timeoutId = setTimeout(() => finish(null), 4000);
@@ -75,21 +94,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
-      const u = session?.user ?? null;
-      setUser(u);
-      setCurrentUserId(u?.id ?? null);
-      setLoading(false);
-      if (u) {
-        setTimeout(() => {
-          void syncFromSupabase().catch(() => {});
-          void syncStreakFromSupabase().catch(() => {});
-        }, 0);
-      } else {
-        // canonical sign-out path (button or token expiry)
-        clearLocalProgress();
-        resetLocalStreak();
-        window.dispatchEvent(new Event(CUSTOM_EVENT));
-      }
+      applyUser(session?.user ?? null);
     });
 
     return () => {
@@ -145,11 +150,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // ignore
     }
     setCurrentUserId(null);
-    clearLocalProgress();
-    resetLocalStreak();
-    // Custom openings are owner-tagged and preserved — just notify listeners
-    // so the UI refreshes to the empty state.
-    window.dispatchEvent(new Event(CUSTOM_EVENT));
+    resetStreakSyncState();
+    notifyLocalDataChanged();
     setUser(null);
   }
 

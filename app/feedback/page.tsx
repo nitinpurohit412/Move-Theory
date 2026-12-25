@@ -60,6 +60,7 @@ export default function FeedbackPage() {
   const [category, setCategory] = useState<Category>('review');
   const [rating, setRating] = useState<number>(5);
   const [openingId, setOpeningId] = useState<string>('');
+  const [openingSearch, setOpeningSearch] = useState<string>('');
   const [openingName, setOpeningName] = useState<string>('');
   const [variationName, setVariationName] = useState<string>('');
   const [side, setSide] = useState<'white' | 'black' | 'both'>('both');
@@ -74,6 +75,28 @@ export default function FeedbackPage() {
     () => OPENINGS.find((o) => o.id === openingId) ?? null,
     [openingId]
   );
+
+  // Narrow the ~1,500 openings for the dropdown — rendering every option
+  // makes the native picker unusable on mobile.
+  const matchingOpenings = useMemo(() => {
+    const q = openingSearch.trim().toLowerCase();
+    const list = q
+      ? OPENINGS.filter((o) => o.name.toLowerCase().includes(q))
+      : OPENINGS;
+    return list.slice(0, 60);
+  }, [openingSearch]);
+
+  // Always keep the currently selected opening visible, even if it no longer
+  // matches the search text.
+  const openingOptions = useMemo(() => {
+    if (
+      selectedOpening &&
+      !matchingOpenings.some((o) => o.id === selectedOpening.id)
+    ) {
+      return [selectedOpening, ...matchingOpenings];
+    }
+    return matchingOpenings;
+  }, [matchingOpenings, selectedOpening]);
 
   const subject = useMemo(() => {
     if (category === 'review') return `Move Theory Review (${rating}/5)`;
@@ -136,8 +159,8 @@ export default function FeedbackPage() {
       return 'Please enter the name of the opening you want.';
     }
     if (category === 'new-variation') {
-      if (!openingId && !openingName.trim()) {
-        return 'Please select or type the existing opening.';
+      if (!openingId) {
+        return 'Please select the existing opening.';
       }
       if (!variationName.trim()) {
         return 'Please describe the variation or line you want added.';
@@ -192,8 +215,10 @@ export default function FeedbackPage() {
             : null,
         opening_name:
           category === 'new-opening'
-            ? openingName.trim()
-            : selectedOpening?.name ?? openingName.trim() ?? null,
+            ? openingName.trim() || null
+            : category === 'new-variation'
+            ? selectedOpening?.name ?? null
+            : null,
         variation_name:
           category === 'new-variation' ? variationName.trim() : null,
         side:
@@ -225,7 +250,7 @@ export default function FeedbackPage() {
   }
 
   return (
-    <main className="mx-auto max-w-[1160px] px-6 py-9 pb-22">
+    <main className="mx-auto max-w-[1160px] px-3 py-7 pb-10 sm:px-6 sm:py-9">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <Link
@@ -364,6 +389,23 @@ export default function FeedbackPage() {
               {/* New variation fields */}
               {category === 'new-variation' && (
                 <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                  <div className="flex flex-col gap-1.5 sm:col-span-2">
+                    <label
+                      htmlFor="fb-opening-search"
+                      className="text-[11px] font-bold uppercase tracking-wider text-[#707970]"
+                    >
+                      Search openings
+                    </label>
+                    <input
+                      id="fb-opening-search"
+                      type="search"
+                      value={openingSearch}
+                      onChange={(e) => setOpeningSearch(e.target.value)}
+                      placeholder={`Search ${OPENINGS.length} openings — e.g. Najdorf, French, London…`}
+                      className="w-full rounded-[10px] border border-[#E3E0D7] bg-white px-3 py-2.5 text-[13px] text-[#303A34] outline-none focus:border-[#B96852] focus:ring-2 focus:ring-[#B96852]/20"
+                    />
+                  </div>
+
                   <div className="flex flex-col gap-1.5">
                     <label
                       htmlFor="fb-opening"
@@ -378,12 +420,18 @@ export default function FeedbackPage() {
                       className="w-full rounded-[10px] border border-[#E3E0D7] bg-white px-3 py-2.5 text-[13px] font-semibold text-[#303A34] outline-none focus:border-[#B96852]"
                     >
                       <option value="">Choose an opening…</option>
-                      {OPENINGS.map((o) => (
+                      {openingOptions.map((o) => (
                         <option key={o.id} value={o.id}>
                           {o.name} ({o.side})
                         </option>
                       ))}
                     </select>
+                    <p className="text-[11px] text-[#707970]">
+                      Showing {openingOptions.length} of {OPENINGS.length}
+                      {openingSearch.trim()
+                        ? ' matches'
+                        : ' — type above to narrow'}
+                    </p>
                   </div>
 
                   <div className="flex flex-col gap-1.5">
