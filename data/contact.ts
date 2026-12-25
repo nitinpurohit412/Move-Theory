@@ -34,8 +34,8 @@ export const CONTACT = {
     {
       id: 'discord',
       label: 'Discord',
-      handle: '@_nitin_purohit_',
-      href: 'https://discord.com/users/1453997843785187390',
+      handle: '@Move Theory',
+      href: 'https://discord.gg/D59Xtajef',
       description: 'Reach out via DM for feature ideas.',
     },
   ],
