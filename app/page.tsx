@@ -13,6 +13,7 @@ import {
   Plus,
   Sparkles,
   Target,
+  MessageSquareHeart
 } from "lucide-react";
 
 import { OPENINGS } from "@/data/openings";
@@ -31,6 +32,7 @@ import { CUSTOM_EVENT, loadCustomOpenings } from "@/lib/custom-openings";
 import { useAuth } from "@/components/AuthProvider";
 import { HomeSkeleton } from "@/components/Skeletons";
 import StreakBadge from "@/components/StreakBadge";
+import DeleteCustomOpeningButton from "@/components/DeleteCustomOpeningButton";
 
 function cleanVariationName(openingName: string, lineName: string) {
   let text = lineName.trim();
@@ -193,14 +195,22 @@ export default function HomePage() {
           repetition.
         </p>
       </div>
-
-      <Link
-        href="/review"
-        className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[10px] border border-[#E3E0D7] bg-transparent px-3.5 py-2.5 text-sm font-semibold text-[#303A34] transition-colors hover:bg-[#EAECE5]"
-      >
-        <BrainCircuit size={16} />
-        Open review queue
-      </Link>
+      <div className="flex flex-wrap items-center gap-2">
+        <Link
+          href="/feedback"
+          className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[10px] border border-[#E3E0D7] bg-transparent px-3.5 py-2.5 text-sm font-semibold text-[#303A34] transition-colors hover:bg-[#EAECE5]"
+        >
+          <MessageSquareHeart size={16} />
+          Feedback & requests
+        </Link>
+        <Link
+          href="/review"
+          className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[10px] border border-[#E3E0D7] bg-transparent px-3.5 py-2.5 text-sm font-semibold text-[#303A34] transition-colors hover:bg-[#EAECE5]"
+        >
+          <BrainCircuit size={16} />
+          Open review queue
+        </Link>
+      </div>
     </div>
   );
 
@@ -318,6 +328,13 @@ export default function HomePage() {
           >
             Review
           </Link>
+          {opening.id.startsWith("custom-") && (
+            <DeleteCustomOpeningButton
+              openingId={opening.id}
+              openingName={opening.name}
+              variant="icon"
+            />
+          )}
         </div>
       </motion.article>
     );

@@ -1,14 +1,14 @@
-'use client';
+"use client";
 
-import { useEffect, useState } from 'react';
-import { Flame } from 'lucide-react';
-import { getStreakSummary, STREAK_EVENT } from '@/lib/streak';
-import { useAuth } from '@/components/AuthProvider';
+import { useEffect, useState } from "react";
+import { Flame } from "lucide-react";
+import { getStreakSummary, STREAK_EVENT } from "@/lib/streak";
+import { useAuth } from "@/components/AuthProvider";
 
 export default function StreakBadge({
-  variant = 'nav',
+  variant = "nav",
 }: {
-  variant?: 'nav' | 'pill' | 'card';
+  variant?: "nav" | "pill" | "card";
 }) {
   const { user } = useAuth();
   const [mounted, setMounted] = useState(false);
@@ -29,17 +29,17 @@ export default function StreakBadge({
     refresh();
 
     window.addEventListener(STREAK_EVENT, refresh);
-    window.addEventListener('storage', refresh);
+    window.addEventListener("storage", refresh);
 
     return () => {
       window.removeEventListener(STREAK_EVENT, refresh);
-      window.removeEventListener('storage', refresh);
+      window.removeEventListener("storage", refresh);
     };
   }, [user?.id]);
 
   if (!mounted) return null;
 
-  if (variant === 'nav') {
+  if (variant === "nav") {
     if (streak <= 0) return null;
 
     return (
@@ -49,23 +49,23 @@ export default function StreakBadge({
             ? `${streak}-day streak (active today)`
             : `${streak}-day streak — play a move today to keep it alive`
         }
-        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-bold ${
+        className={`inline-flex items-center gap-0.5 rounded-full border px-2 py-1 text-[11px] font-bold sm:gap-1 sm:px-2.5 sm:text-xs ${
           isActiveToday
-            ? 'border-[#B96852]/30 bg-[#B96852]/10 text-[#B96852]'
-            : 'border-[#E3E0D7] bg-[#EAECE5] text-[#707970]'
+            ? "border-[#B96852]/30 bg-[#B96852]/10 text-[#B96852]"
+            : "border-[#E3E0D7] bg-[#EAECE5] text-[#707970]"
         }`}
       >
-        <Flame size={13} />
+        <Flame size={12} className="sm:h-[13px] sm:w-[13px]" />
         {streak}
       </span>
     );
   }
 
-  if (variant === 'pill') {
+  if (variant === "pill") {
     return (
       <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E3E0D7] bg-white px-3 py-1 text-xs font-bold text-[#303A34] shadow-[0_2px_10px_rgba(48,58,52,0.05)]">
         <Flame size={14} className="text-[#B96852]" />
-        {streak} day{streak === 1 ? '' : 's'} streak
+        {streak} day{streak === 1 ? "" : "s"} streak
         {isActiveToday && (
           <span className="h-1.5 w-1.5 rounded-full bg-[#829580]" />
         )}
@@ -90,10 +90,10 @@ export default function StreakBadge({
           </div>
           <div className="mt-1.5 text-xs text-[#707970]">
             {isActiveToday
-              ? 'Active today — streak secured.'
+              ? "Active today — streak secured."
               : streak > 0
-              ? 'Play one move today to keep it alive.'
-              : 'Practice one opening today to start a streak.'}
+                ? "Play one move today to keep it alive."
+                : "Practice one opening today to start a streak."}
           </div>
         </div>
       </div>

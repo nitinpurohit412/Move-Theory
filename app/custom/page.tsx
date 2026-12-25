@@ -1,11 +1,11 @@
-'use client';
+"use client";
 
-import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
-import { Chess } from 'chess.js';
-import { Chessboard } from 'react-chessboard';
-import { motion } from 'motion/react';
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties } from "react";
+import { Chess } from "chess.js";
+import { Chessboard } from "react-chessboard";
+import { motion } from "motion/react";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -16,16 +16,17 @@ import {
   Sparkles,
   Trash2,
   Undo2,
-} from 'lucide-react';
-import { toast } from 'sonner';
+} from "lucide-react";
+import { toast } from "sonner";
 
-import type { Opening } from '@/data/openings';
+import type { Opening } from "@/data/openings";
 import {
   addCustomOpening,
   CUSTOM_EVENT,
   deleteCustomOpening,
   loadCustomOpenings,
-} from '@/lib/custom-openings';
+} from "@/lib/custom-openings";
+import DeleteCustomOpeningButton from "@/components/DeleteCustomOpeningButton";
 
 function pieceAt(game: Chess, square: string) {
   for (const row of game.board()) {
@@ -42,11 +43,11 @@ export default function CustomOpeningPage() {
   const [moves, setMoves] = useState<string[]>([]);
   const [selectedSquare, setSelectedSquare] = useState<string | null>(null);
 
-  const [name, setName] = useState('');
-  const [side, setSide] = useState<'white' | 'black'>('white');
-  const [description, setDescription] = useState('');
-  const [lineName, setLineName] = useState('');
-  const [idea, setIdea] = useState('');
+  const [name, setName] = useState("");
+  const [side, setSide] = useState<"white" | "black">("white");
+  const [description, setDescription] = useState("");
+  const [lineName, setLineName] = useState("");
+  const [idea, setIdea] = useState("");
 
   const boardOuterRef = useRef<HTMLDivElement>(null);
   const [boardWidth, setBoardWidth] = useState(0);
@@ -71,11 +72,11 @@ export default function CustomOpeningPage() {
     refresh();
 
     window.addEventListener(CUSTOM_EVENT, refresh);
-    window.addEventListener('storage', refresh);
+    window.addEventListener("storage", refresh);
 
     return () => {
       window.removeEventListener(CUSTOM_EVENT, refresh);
-      window.removeEventListener('storage', refresh);
+      window.removeEventListener("storage", refresh);
     };
   }, []);
 
@@ -92,7 +93,7 @@ export default function CustomOpeningPage() {
       .filter((m) => m.from === selectedSquare)
       .map((m) => ({
         to: m.to,
-        capture: m.flags.includes('c') || m.flags.includes('e'),
+        capture: m.flags.includes("c") || m.flags.includes("e"),
       }));
   }, [selectedSquare, fen]);
 
@@ -102,7 +103,7 @@ export default function CustomOpeningPage() {
     if (selectedSquare) {
       styles[selectedSquare] = {
         ...(styles[selectedSquare] ?? {}),
-        backgroundColor: '#B0A5C5',
+        backgroundColor: "#B0A5C5",
       };
     }
 
@@ -110,13 +111,13 @@ export default function CustomOpeningPage() {
       if (m.capture) {
         styles[m.to] = {
           ...(styles[m.to] ?? {}),
-          boxShadow: 'inset 0 0 0 4px rgba(130, 149, 128, 0.85)',
+          boxShadow: "inset 0 0 0 4px rgba(130, 149, 128, 0.85)",
         };
       } else {
         styles[m.to] = {
           ...(styles[m.to] ?? {}),
           backgroundImage:
-            'radial-gradient(circle, rgba(130, 149, 128, 0.9) 16%, transparent 18%)',
+            "radial-gradient(circle, rgba(130, 149, 128, 0.9) 16%, transparent 18%)",
         };
       }
     }
@@ -128,7 +129,7 @@ export default function CustomOpeningPage() {
     const game = new Chess(fen);
     let move;
     try {
-      move = game.move({ from, to, promotion: 'q' });
+      move = game.move({ from, to, promotion: "q" });
     } catch {
       return false;
     }
@@ -186,12 +187,12 @@ export default function CustomOpeningPage() {
     const trimmedName = name.trim();
 
     if (!trimmedName) {
-      toast.error('Give your opening a name first.');
+      toast.error("Give your opening a name first.");
       return;
     }
 
     if (moves.length < 2) {
-      toast.error('Play at least 2 moves (one for each side).');
+      toast.error("Play at least 2 moves (one for each side).");
       return;
     }
 
@@ -205,8 +206,8 @@ export default function CustomOpeningPage() {
       lines: [
         {
           id: `${id}-main`,
-          name: lineName.trim() || 'Main line',
-          idea: idea.trim() || 'Custom opening line.',
+          name: lineName.trim() || "Main line",
+          idea: idea.trim() || "Custom opening line.",
           moves,
         },
       ],
@@ -215,24 +216,24 @@ export default function CustomOpeningPage() {
     addCustomOpening(opening);
     setCustomOpenings(loadCustomOpenings());
 
-    toast.success('Custom opening saved', {
-      description: 'You can practice it from the list below or the home page.',
+    toast.success("Custom opening saved", {
+      description: "You can practice it from the list below or the home page.",
     });
 
-    setName('');
-    setDescription('');
-    setLineName('');
-    setIdea('');
+    setName("");
+    setDescription("");
+    setLineName("");
+    setIdea("");
     setMoves([]);
     setFen(new Chess().fen());
     setSelectedSquare(null);
   }
 
   function handleDelete(id: string) {
-    if (!window.confirm('Delete this custom opening?')) return;
+    if (!window.confirm("Delete this custom opening?")) return;
     deleteCustomOpening(id);
     setCustomOpenings(loadCustomOpenings());
-    toast.success('Custom opening deleted');
+    toast.success("Custom opening deleted");
   }
 
   return (
@@ -250,8 +251,8 @@ export default function CustomOpeningPage() {
             Custom Opening
           </h1>
           <p className="mt-2 max-w-[620px] text-[15px] text-[#707970]">
-            Play any moves on the board to build a line, then save it and practice
-            it like a built-in opening.
+            Play any moves on the board to build a line, then save it and
+            practice it like a built-in opening.
           </p>
         </div>
       </div>
@@ -277,9 +278,12 @@ export default function CustomOpeningPage() {
                   boardOrientation={side}
                   arePiecesDraggable
                   boardWidth={boardWidth}
-                  customDarkSquareStyle={{ backgroundColor: '#929d91' }}
-                  customLightSquareStyle={{ backgroundColor: '#f0e9dc' }}
-                  customBoardStyle={{ borderRadius: '10px', overflow: 'hidden' }}
+                  customDarkSquareStyle={{ backgroundColor: "#929d91" }}
+                  customLightSquareStyle={{ backgroundColor: "#f0e9dc" }}
+                  customBoardStyle={{
+                    borderRadius: "10px",
+                    overflow: "hidden",
+                  }}
                 />
               </div>
             ) : (
@@ -295,8 +299,8 @@ export default function CustomOpeningPage() {
               Builder
             </div>
             <div className="text-[13.5px] leading-relaxed text-[#303A34]">
-              Play both sides’ moves to define your opening. Then choose which side
-              you want to practice.
+              Play both sides’ moves to define your opening. Then choose which
+              side you want to practice.
             </div>
           </div>
 
@@ -320,7 +324,7 @@ export default function CustomOpeningPage() {
               <select
                 className="w-full rounded-[10px] border border-[#E3E0D7] bg-white px-3 py-2.5 text-[13px] font-semibold text-[#303A34] outline-none focus:border-[#B96852]"
                 value={side}
-                onChange={(e) => setSide(e.target.value as 'white' | 'black')}
+                onChange={(e) => setSide(e.target.value as "white" | "black")}
               >
                 <option value="white">White</option>
                 <option value="black">Black</option>
@@ -409,7 +413,7 @@ export default function CustomOpeningPage() {
                 className="mt-2 flex flex-wrap gap-1.5"
                 style={{
                   fontFamily:
-                    'var(--font-dm-mono), ui-monospace, SFMono-Regular, Menlo, monospace',
+                    "var(--font-dm-mono), ui-monospace, SFMono-Regular, Menlo, monospace",
                 }}
               >
                 {moves.map((san, i) => (
@@ -417,11 +421,12 @@ export default function CustomOpeningPage() {
                     key={i}
                     className={`rounded-lg border px-2 py-1 text-xs font-medium ${
                       i === moves.length - 1
-                        ? 'border-[#D8AD65] bg-[#D8AD65]/15 text-[#8a6a2f]'
-                        : 'border-[#E3E0D7] bg-white text-[#303A34]'
+                        ? "border-[#D8AD65] bg-[#D8AD65]/15 text-[#8a6a2f]"
+                        : "border-[#E3E0D7] bg-white text-[#303A34]"
                     }`}
                   >
-                    <span className="mr-0.5 text-[#707970]">{i + 1}.</span> {san}
+                    <span className="mr-0.5 text-[#707970]">{i + 1}.</span>{" "}
+                    {san}
                   </span>
                 ))}
               </div>
@@ -453,9 +458,9 @@ export default function CustomOpeningPage() {
                   <span>{o.name}</span>
                   <span
                     className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider ${
-                      o.side === 'white'
-                        ? 'border-[#E3E0D7] bg-[#EAECE5] text-[#303A34]'
-                        : 'border-[#ded6e8] bg-[#efeaf4] text-[#5c5270]'
+                      o.side === "white"
+                        ? "border-[#E3E0D7] bg-[#EAECE5] text-[#303A34]"
+                        : "border-[#ded6e8] bg-[#efeaf4] text-[#5c5270]"
                     }`}
                   >
                     {o.side}
@@ -471,7 +476,7 @@ export default function CustomOpeningPage() {
                   className="flex flex-wrap gap-1.5"
                   style={{
                     fontFamily:
-                      'var(--font-dm-mono), ui-monospace, SFMono-Regular, Menlo, monospace',
+                      "var(--font-dm-mono), ui-monospace, SFMono-Regular, Menlo, monospace",
                   }}
                 >
                   {(o.lines[0]?.moves ?? []).map((san, i) => (
@@ -479,7 +484,8 @@ export default function CustomOpeningPage() {
                       key={i}
                       className="rounded-lg border border-[#E3E0D7] bg-white px-2 py-1 text-xs font-medium text-[#303A34]"
                     >
-                      <span className="mr-0.5 text-[#707970]">{i + 1}.</span> {san}
+                      <span className="mr-0.5 text-[#707970]">{i + 1}.</span>{" "}
+                      {san}
                     </span>
                   ))}
                 </div>
@@ -494,13 +500,11 @@ export default function CustomOpeningPage() {
                   Practice
                 </Link>
 
-                <button
-                  className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[10px] border border-[#C66B62]/35 bg-[#C66B62]/5 px-3.5 py-2.5 text-sm font-semibold text-[#C66B62] transition-colors hover:border-[#C66B62]/50 hover:bg-[#C66B62]/10"
-                  onClick={() => handleDelete(o.id)}
-                >
-                  <Trash2 size={14} />
-                  Delete
-                </button>
+                <DeleteCustomOpeningButton
+                  openingId={o.id}
+                  openingName={o.name}
+                  size="md"
+                />
               </div>
             </div>
           ))}

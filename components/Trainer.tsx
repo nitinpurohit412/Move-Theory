@@ -9,15 +9,19 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
   ArrowLeft,
+  ArrowRight,
+  BookOpen,
   BrainCircuit,
   CheckCircle2,
+  GraduationCap,
   Lightbulb,
   Play,
   RotateCcw,
   Shuffle,
   Sparkles,
   Target,
-  Undo2,
+  Trophy,
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -32,7 +36,7 @@ import {
 } from '@/lib/storage';
 import { recordActivity } from '@/lib/streak';
 
-type Mode = 'guided' | 'deviation';
+type Mode = 'guided' | 'practice' | 'deviation';
 type Feedback = { type: 'wrong'; message: string };
 type LegalTarget = { to: string; capture: boolean };
 
@@ -48,6 +52,7 @@ type WrongAttempt = {
 };
 
 const OPPONENT_DELAY_MS = 500;
+const WRONG_UNDO_DELAY_MS = 850;
 
 function resolve(
   start: ChessNode,
@@ -144,9 +149,12 @@ export default function Trainer({
   const [mode, setMode] = useState<Mode>('guided');
   const [node, setNode] = useState<ChessNode>(initialNode);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [topError, setTopError] = useState<string | null>(null);
   const [mistakes, setMistakes] = useState(0);
   const [runCorrect, setRunCorrect] = useState(0);
   const [done, setDone] = useState(initialNode.children.length === 0);
+  const [completedLineId, setCompletedLineId] = useState<string | null>(null);
+  const [showCelebration, setShowCelebration] = useState(false);
   const [store, setStore] = useState<Store>({ lines: {} });
   const [lastCoachNote, setLastCoachNote] = useState<string | null>(
     initialNode.note ??
@@ -156,11 +164,11 @@ export default function Trainer({
   const [selectedSquare, setSelectedSquare] = useState<string | null>(null);
   const [isOpponentThinking, setIsOpponentThinking] = useState(false);
   const [wrongAttempt, setWrongAttempt] = useState<WrongAttempt | null>(null);
-  const opponentTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Measure the real container instead of window.innerWidth so page padding
-  // and the card's own border/padding are accounted for. Board can never
-  // exceed its parent, on any screen size.
+  const opponentTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const wrongUndoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const topErrorTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const boardOuterRef = useRef<HTMLDivElement>(null);
   const [boardWidth, setBoardWidth] = useState(0);
 
@@ -169,8 +177,6 @@ export default function Trainer({
     if (!el) return;
 
     const update = () => {
-      // Outer has no border/padding, so clientWidth is its full width.
-      // Inner card adds 1px border + 10px padding per side → subtract 22.
       const available = el.clientWidth - 22;
       setBoardWidth(Math.max(0, Math.min(500, Math.floor(available))));
     };
@@ -196,6 +202,8 @@ export default function Trainer({
   useEffect(() => {
     return () => {
       if (opponentTimer.current) clearTimeout(opponentTimer.current);
+      if (wrongUndoTimer.current) clearTimeout(wrongUndoTimer.current);
+      if (topErrorTimer.current) clearTimeout(topErrorTimer.current);
     };
   }, []);
 
@@ -203,6 +211,20 @@ export default function Trainer({
     if (opponentTimer.current) {
       clearTimeout(opponentTimer.current);
       opponentTimer.current = null;
+    }
+  }
+
+  function clearWrongUndoTimer() {
+    if (wrongUndoTimer.current) {
+      clearTimeout(wrongUndoTimer.current);
+      wrongUndoTimer.current = null;
+    }
+  }
+
+  function clearTopErrorTimer() {
+    if (topErrorTimer.current) {
+      clearTimeout(topErrorTimer.current);
+      topErrorTimer.current = null;
     }
   }
 
@@ -224,6 +246,84 @@ export default function Trainer({
         capture: m.flags.includes('c') || m.flags.includes('e'),
       }));
   }, [selectedSquare, node.fen, userColor, wrongAttempt]);
+
+  const practiceLine = useMemo(() => {
+    if (mode !== 'practice') return null;
+    return focusLine ?? opening.lines[0] ?? null;
+  }, [mode, focusLine, opening.lines]);
+
+  const nextExpectedNode = useMemo(() => {
+    if (done || wrongAttempt) return null;
+    const focusActive = (mode === 'guided' || mode === 'practice') && !!activeLineId;
+    const candidates = focusActive
+      ? node.children.filter((c) => c.lineIds.includes(activeLineId!))
+      : node.children;
+    return candidates[0] ?? null;
+  }, [done, wrongAttempt, mode, activeLineId, node]);
+
+  const practiceHint = useMemo(() => {
+    if (mode !== 'practice' || !nextExpectedNode) return null;
+    try {
+      const g = new Chess(node.fen);
+      const mv = g.move(nextExpectedNode.san);
+      return {
+        san: nextExpectedNode.san,
+        from: mv.from,
+        to: mv.to,
+        note: nextExpectedNode.note,
+      };
+    } catch {
+      return null;
+    }
+  }, [mode, nextExpectedNode, node.fen]);
+
+  const movePairs = useMemo(() => {
+    const list = practiceLine?.moves ?? [];
+    const pairs: {
+      num: number;
+      white?: string;
+      black?: string;
+      whiteIdx: number;
+      blackIdx?: number;
+    }[] = [];
+
+    for (let i = 0; i < list.length; i += 2) {
+      pairs.push({
+        num: Math.floor(i / 2) + 1,
+        white: list[i],
+        black: list[i + 1],
+        whiteIdx: i,
+        blackIdx: i + 1 < list.length ? i + 1 : undefined,
+      });
+    }
+
+    return pairs;
+  }, [practiceLine]);
+
+  // Compute next focus line for celebration modal
+  const nextFocusLine = useMemo(() => {
+    if (opening.lines.length === 0) return null;
+    const currentId =
+      completedLineId ?? node.lineId ?? activeLineId ?? opening.lines[0].id;
+    const currentIdx = opening.lines.findIndex((l) => l.id === currentId);
+
+    // 1. Prefer next unpracticed line in this opening
+    for (let offset = 1; offset < opening.lines.length; offset++) {
+      const candidate = opening.lines[(currentIdx + offset + opening.lines.length) % opening.lines.length];
+      const prog = store.lines[`${opening.id}::${candidate.id}`];
+      if (!prog || prog.completions === 0) {
+        return candidate;
+      }
+    }
+
+    // 2. Otherwise next line after current (wrap around)
+    if (opening.lines.length > 1) {
+      const nextIdx = (currentIdx + 1) % opening.lines.length;
+      return opening.lines[nextIdx];
+    }
+
+    return opening.lines[0];
+  }, [opening.id, opening.lines, completedLineId, node.lineId, activeLineId, store.lines]);
 
   const squareStyles = useMemo<Record<string, CSSProperties>>(() => {
     const styles: Record<string, CSSProperties> = {};
@@ -262,6 +362,19 @@ export default function Trainer({
       }
     }
 
+    if (mode === 'practice' && practiceHint && !wrongAttempt && !selectedSquare) {
+      styles[practiceHint.from] = {
+        ...(styles[practiceHint.from] ?? {}),
+        boxShadow: 'inset 0 0 0 4px rgba(216, 173, 101, 0.95)',
+        backgroundColor: 'rgba(216, 173, 101, 0.28)',
+      };
+      styles[practiceHint.to] = {
+        ...(styles[practiceHint.to] ?? {}),
+        backgroundColor: 'rgba(216, 173, 101, 0.22)',
+        boxShadow: 'inset 0 0 0 3px rgba(185, 104, 82, 0.65)',
+      };
+    }
+
     if (!wrongAttempt) {
       if (selectedSquare) {
         styles[selectedSquare] = {
@@ -287,7 +400,7 @@ export default function Trainer({
     }
 
     return styles;
-  }, [node, selectedSquare, legalMoves, wrongAttempt, displayFen]);
+  }, [node, selectedSquare, legalMoves, wrongAttempt, displayFen, mode, practiceHint]);
 
   const wrongSquare =
     wrongAttempt && boardWidth > 0
@@ -296,51 +409,69 @@ export default function Trainer({
 
   function restart(m: Mode, lineIdOverride = activeLineId) {
     clearOpponentTimer();
+    clearWrongUndoTimer();
+    clearTopErrorTimer();
     setIsOpponentThinking(false);
     setWrongAttempt(null);
+    setFeedback(null);
+    setTopError(null);
+    setDone(false);
+    setShowCelebration(false);
+    setCompletedLineId(null);
     setMode(m);
+
+    const effectiveLineId =
+      m === 'practice'
+        ? lineIdOverride ?? activeLineId ?? opening.lines[0]?.id
+        : lineIdOverride;
 
     const next = resolve(
       tree,
       userColor,
       m,
-      m === 'guided' ? lineIdOverride : undefined
+      m === 'guided' || m === 'practice' ? effectiveLineId : undefined
     );
-    const nextFocusLine = opening.lines.find((l) => l.id === lineIdOverride);
+    const nextFocusLine = opening.lines.find((l) => l.id === effectiveLineId);
 
     setNode(next);
-    setFeedback(null);
     setMistakes(0);
     setRunCorrect(0);
     setDone(next.children.length === 0);
     setLastCoachNote(
       next.note ??
-        (m === 'guided' ? nextFocusLine?.idea : undefined) ??
+        (m === 'guided' || m === 'practice' ? nextFocusLine?.idea : undefined) ??
         opening.description
     );
     setSelectedSquare(null);
+  }
+
+  function handleSelectMode(nextMode: Mode) {
+    if (nextMode === 'practice' && !activeLineId && opening.lines.length > 0) {
+      const firstId = opening.lines[0].id;
+      setActiveLineId(firstId);
+      restart(nextMode, firstId);
+      return;
+    }
+    restart(nextMode);
   }
 
   function handleLineChange(lineId: string) {
     const nextLineId = lineId || undefined;
     setActiveLineId(nextLineId);
-    restart('guided', nextLineId);
+    restart(mode, nextLineId);
   }
 
-  function undoWrongMove() {
-    if (!wrongAttempt) return;
+  function handlePlayNextLine() {
+    if (!nextFocusLine) return;
+    setActiveLineId(nextFocusLine.id);
+    const nextMode = mode === 'deviation' ? 'guided' : mode;
+    restart(nextMode, nextFocusLine.id);
+  }
 
-    clearOpponentTimer();
-    setIsOpponentThinking(false);
-    setNode(wrongAttempt.previousNode);
-    setLastCoachNote(
-      wrongAttempt.previousLastCoachNote ??
-        (mode === 'guided' ? focusLine?.idea : undefined) ??
-        opening.description
-    );
-    setFeedback(null);
-    setWrongAttempt(null);
-    setSelectedSquare(null);
+  function handleReplayLine() {
+    const targetId = completedLineId ?? activeLineId ?? opening.lines[0]?.id;
+    if (targetId) setActiveLineId(targetId);
+    restart(mode === 'deviation' ? 'guided' : mode, targetId);
   }
 
   function attemptMove(source: string, target: string): boolean {
@@ -357,7 +488,7 @@ export default function Trainer({
     }
     if (!move) return false;
 
-    const focusActive = mode === 'guided' && !!activeLineId;
+    const focusActive = (mode === 'guided' || mode === 'practice') && !!activeLineId;
     const candidates = focusActive
       ? node.children.filter((c) => c.lineIds.includes(activeLineId!))
       : node.children;
@@ -386,11 +517,23 @@ export default function Trainer({
       setSelectedSquare(null);
 
       const extra = correctNode?.note ? ` — ${correctNode.note}` : '';
-      const msg = `Not in this repertoire. Book move: ${correctSan}${extra}. Use Undo to retry.`;
+      const msg = `Wrong move. Play ${correctSan} instead${extra}.`;
       setFeedback({ type: 'wrong', message: msg });
-      toast.error(`Book move: ${correctSan}`, {
-        description: correctNode?.note ?? 'Use Undo to take the move back.',
-      });
+      setTopError(
+        `Play ${correctSan} instead${extra ? ` — ${correctNode.note}` : ''}`
+      );
+
+      clearTopErrorTimer();
+      topErrorTimer.current = setTimeout(() => {
+        topErrorTimer.current = null;
+        setTopError(null);
+      }, 3800);
+
+      clearWrongUndoTimer();
+      wrongUndoTimer.current = setTimeout(() => {
+        wrongUndoTimer.current = null;
+        setWrongAttempt(null);
+      }, WRONG_UNDO_DELAY_MS);
 
       return true;
     }
@@ -451,15 +594,17 @@ export default function Trainer({
       );
 
       if (next.children.length === 0) {
-        const completedLineId = next.lineId ?? activeLineId ?? child.lineIds[0];
-        if (completedLineId) {
+        const finishedLineId =
+          next.lineId ?? activeLineId ?? child.lineIds[0] ?? opening.lines[0]?.id;
+        if (finishedLineId) {
           const cleanRun = mistakes === 0;
           recordCompletion(
             opening.id,
-            completedLineId,
-            lineNameById[completedLineId] ?? completedLineId,
+            finishedLineId,
+            lineNameById[finishedLineId] ?? finishedLineId,
             cleanRun
           );
+          setCompletedLineId(finishedLineId);
           toast.success(cleanRun ? 'Clean run!' : 'Line completed', {
             description: cleanRun
               ? 'Interval extended. See you in a few days.'
@@ -467,6 +612,7 @@ export default function Trainer({
           });
         }
         setDone(true);
+        setShowCelebration(true);
       }
 
       setStore(loadStore());
@@ -505,10 +651,20 @@ export default function Trainer({
 
   const history = pathFromRoot(node);
   const stats = getOpeningStats(opening.id, store);
-  const focusActive = mode === 'guided' && !!activeLineId;
   const turn = new Chess(node.fen).turn();
+  const cleanRun = mistakes === 0;
+  const runAccuracy =
+    runCorrect + mistakes > 0
+      ? Math.round((runCorrect / (runCorrect + mistakes)) * 100)
+      : 100;
+  const completedLineName =
+    (completedLineId && lineNameById[completedLineId]) ||
+    focusLine?.name ||
+    opening.lines[0]?.name ||
+    'Line';
+
   const turnLabel = wrongAttempt
-    ? 'Wrong move — undo to retry'
+    ? 'Wrong move — resetting…'
     : isOpponentThinking
     ? 'Opponent thinking…'
     : turn === 'w'
@@ -517,6 +673,202 @@ export default function Trainer({
 
   return (
     <div className="flex flex-col gap-5">
+      {/* Top popup for wrong move */}
+      <AnimatePresence>
+        {topError && (
+          <motion.div
+            initial={{ opacity: 0, y: -24, x: '-50%' }}
+            animate={{ opacity: 1, y: 0, x: '-50%' }}
+            exit={{ opacity: 0, y: -24, x: '-50%' }}
+            transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+            className="fixed top-4 left-1/2 z-[100] w-[calc(100%-2rem)] max-w-md rounded-xl border border-[#C66B62]/40 bg-white/95 px-4 py-3 shadow-[0_12px_32px_rgba(48,58,52,0.2)] backdrop-blur-md"
+          >
+            <div className="flex items-start gap-2.5">
+              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#C66B62]/15 text-[#C66B62]">
+                <AlertTriangle size={16} />
+              </span>
+              <div className="min-w-0">
+                <div className="text-sm font-bold text-[#303A34]">Wrong move</div>
+                <div className="mt-0.5 text-xs font-medium leading-relaxed text-[#707970]">
+                  {topError}
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Celebration Modal */}
+      <AnimatePresence>
+        {showCelebration && done && (
+          <motion.div
+            className="fixed inset-0 z-[90] flex items-center justify-center bg-[#1a1f1b]/45 px-4 backdrop-blur-sm"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setShowCelebration(false)}
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="completion-modal-title"
+              className="relative w-full max-w-[440px] overflow-hidden rounded-[20px] border border-[#E3E0D7] bg-white p-6 text-center shadow-[0_24px_60px_rgba(48,58,52,0.22)]"
+              initial={{ opacity: 0, scale: 0.92, y: 18 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.92, y: 18 }}
+              transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                onClick={() => setShowCelebration(false)}
+                className="absolute top-4 right-4 grid place-items-center rounded-lg p-1.5 text-[#707970] transition-colors hover:bg-[#EAECE5] hover:text-[#303A34]"
+                aria-label="Close"
+              >
+                <X size={17} />
+              </button>
+
+              {/* Decorative floating dots */}
+              <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                {[
+                  { left: '12%', top: '16%', color: '#B96852', size: 8, delay: 0 },
+                  { left: '84%', top: '20%', color: '#D8AD65', size: 10, delay: 0.08 },
+                  { left: '18%', top: '42%', color: '#829580', size: 7, delay: 0.14 },
+                  { left: '78%', top: '48%', color: '#B0A5C5', size: 8, delay: 0.05 },
+                  { left: '48%', top: '12%', color: '#D8AD65', size: 6, delay: 0.18 },
+                  { left: '26%', top: '24%', color: '#B0A5C5', size: 6, delay: 0.1 },
+                ].map((dot, i) => (
+                  <motion.span
+                    key={i}
+                    className="absolute rounded-full opacity-70"
+                    style={{
+                      left: dot.left,
+                      top: dot.top,
+                      width: dot.size,
+                      height: dot.size,
+                      backgroundColor: dot.color,
+                    }}
+                    initial={{ scale: 0, y: 8 }}
+                    animate={{ scale: [0, 1.2, 1], y: [8, -6, 0] }}
+                    transition={{
+                      duration: 0.6,
+                      delay: dot.delay,
+                      ease: 'easeOut',
+                    }}
+                  />
+                ))}
+              </div>
+
+              <div className="relative mx-auto mb-4 grid h-16 w-16 place-items-center rounded-2xl bg-[#D8AD65]/18 text-[#8a6a2f]">
+                <motion.div
+                  initial={{ scale: 0.6, rotate: -12 }}
+                  animate={{ scale: 1, rotate: 0 }}
+                  transition={{ type: 'spring', stiffness: 320, damping: 16 }}
+                >
+                  <Trophy size={30} />
+                </motion.div>
+              </div>
+
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-[#D8AD65]/45 bg-[#FBF5E8] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#8a6a2f]">
+                <Sparkles size={12} />
+                {cleanRun ? 'Clean run' : 'Line complete'}
+              </div>
+
+              <h2
+                id="completion-modal-title"
+                className="mt-2 text-2xl font-bold tracking-tight text-[#303A34]"
+              >
+                {cleanRun ? 'Excellent work!' : 'Line finished'}
+              </h2>
+
+              <p className="mt-1 text-sm text-[#707970]">
+                {opening.name} · {completedLineName}
+              </p>
+
+              <div className="my-5 grid grid-cols-3 gap-2.5">
+                <div className="rounded-xl border border-[#E3E0D7] bg-[#F6F4EE] px-3 py-2.5">
+                  <div className="text-xl font-bold text-[#303A34]">
+                    {runCorrect}
+                  </div>
+                  <div className="mt-0.5 text-[10px] font-bold uppercase tracking-wider text-[#707970]">
+                    Correct
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#E3E0D7] bg-[#F6F4EE] px-3 py-2.5">
+                  <div className="text-xl font-bold text-[#303A34]">
+                    {mistakes}
+                  </div>
+                  <div className="mt-0.5 text-[10px] font-bold uppercase tracking-wider text-[#707970]">
+                    Mistakes
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#E3E0D7] bg-[#F6F4EE] px-3 py-2.5">
+                  <div className="text-xl font-bold text-[#303A34]">
+                    {runAccuracy}%
+                  </div>
+                  <div className="mt-0.5 text-[10px] font-bold uppercase tracking-wider text-[#707970]">
+                    Accuracy
+                  </div>
+                </div>
+              </div>
+
+              {nextFocusLine && nextFocusLine.id !== completedLineId && (
+                <div className="mb-5 rounded-xl border border-[#E3E0D7] bg-[#F6F4EE] px-4 py-3 text-left">
+                  <div className="text-[10.5px] font-bold uppercase tracking-wider text-[#B96852]">
+                    Next focus line
+                  </div>
+                  <div className="mt-0.5 truncate text-sm font-bold text-[#303A34]">
+                    {nextFocusLine.name}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-col gap-2.5">
+                {nextFocusLine && nextFocusLine.id !== completedLineId ? (
+                  <button
+                    type="button"
+                    onClick={handlePlayNextLine}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-[10px] border border-[#B96852] bg-[#B96852] px-4 py-3 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(185,104,82,0.25)] transition-colors hover:bg-[#A65340]"
+                  >
+                    <Play size={16} />
+                    Play next focus line
+                    <ArrowRight size={15} />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleReplayLine}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-[10px] border border-[#B96852] bg-[#B96852] px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#A65340]"
+                  >
+                    <RotateCcw size={15} />
+                    Practice this line again
+                  </button>
+                )}
+
+                <div className="flex gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleReplayLine}
+                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-[10px] border border-[#E3E0D7] bg-white px-3.5 py-2.5 text-sm font-semibold text-[#303A34] transition-colors hover:bg-[#EAECE5]"
+                  >
+                    <RotateCcw size={14} />
+                    Replay
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowCelebration(false)}
+                    className="inline-flex flex-1 items-center justify-center rounded-[10px] border border-[#E3E0D7] bg-white px-3.5 py-2.5 text-sm font-semibold text-[#303A34] transition-colors hover:bg-[#EAECE5]"
+                  >
+                    View board
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       <div>
         <Link
           href="/"
@@ -546,10 +898,7 @@ export default function Trainer({
       </div>
 
       <div className="flex flex-wrap items-start gap-5">
-        <div
-          ref={boardOuterRef}
-          className="w-full max-w-[520px] shrink-0"
-        >
+        <div ref={boardOuterRef} className="w-full max-w-[520px] shrink-0">
           <motion.div
             className="rounded-[18px] border border-[#E3E0D7] bg-white p-2.5 shadow-[0_2px_10px_rgba(48,58,52,0.05)]"
             initial={{ opacity: 0, y: 10 }}
@@ -632,11 +981,61 @@ export default function Trainer({
                 )}
               </div>
             ) : (
-              // Placeholder with the same aspect ratio so there is no layout
-              // shift when the measured width lands on the next frame.
               <div className="aspect-square w-full" />
             )}
           </motion.div>
+
+          {/* Post-completion action bar (when modal closed) */}
+          {done && !showCelebration && (
+            <motion.div
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[#D8AD65]/50 bg-[#FBF5E8] px-4 py-3 shadow-[0_2px_10px_rgba(216,173,101,0.12)]"
+            >
+              <div className="flex items-center gap-2.5">
+                <span className="grid h-8 w-8 place-items-center rounded-lg bg-[#D8AD65]/20 text-[#8a6a2f]">
+                  <CheckCircle2 size={17} />
+                </span>
+                <div>
+                  <div className="text-sm font-bold text-[#303A34]">
+                    {cleanRun ? 'Clean run complete!' : 'Line complete'}
+                  </div>
+                  <div className="text-xs text-[#707970]">
+                    {runCorrect} correct · {mistakes} mistakes · {runAccuracy}% accuracy
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {nextFocusLine && nextFocusLine.id !== completedLineId && (
+                  <button
+                    type="button"
+                    onClick={handlePlayNextLine}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-[10px] border border-[#B96852] bg-[#B96852] px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#A65340]"
+                  >
+                    <Play size={14} />
+                    Next line
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleReplayLine}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-[10px] border border-[#E3E0D7] bg-white px-3.5 py-2 text-sm font-semibold text-[#303A34] transition-colors hover:bg-[#EAECE5]"
+                >
+                  <RotateCcw size={14} />
+                  Replay
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowCelebration(true)}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-[10px] border border-[#E3E0D7] bg-white px-3.5 py-2 text-sm font-semibold text-[#303A34] transition-colors hover:bg-[#EAECE5]"
+                >
+                  <Trophy size={14} />
+                  Summary
+                </button>
+              </div>
+            </motion.div>
+          )}
         </div>
 
         <aside className="flex min-w-[290px] max-w-[540px] flex-1 basis-[340px] flex-col gap-3.5 rounded-[14px] border border-[#E3E0D7] bg-white p-5 shadow-[0_2px_10px_rgba(48,58,52,0.05)]">
@@ -689,22 +1088,36 @@ export default function Trainer({
                   ? 'border border-[#B96852] bg-[#B96852] text-white hover:bg-[#A65340]'
                   : 'border border-[#E3E0D7] bg-white text-[#303A34] hover:bg-[#EAECE5]'
               }`}
-              onClick={() => restart('guided')}
+              onClick={() => handleSelectMode('guided')}
             >
               <Play size={15} />
               Guided
             </button>
+
+            <button
+              className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[10px] px-3.5 py-2.5 text-sm font-semibold transition-colors ${
+                mode === 'practice'
+                  ? 'border border-[#B96852] bg-[#B96852] text-white hover:bg-[#A65340]'
+                  : 'border border-[#E3E0D7] bg-white text-[#303A34] hover:bg-[#EAECE5]'
+              }`}
+              onClick={() => handleSelectMode('practice')}
+            >
+              <GraduationCap size={15} />
+              Practice
+            </button>
+
             <button
               className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[10px] px-3.5 py-2.5 text-sm font-semibold transition-colors ${
                 mode === 'deviation'
                   ? 'border border-[#B96852] bg-[#B96852] text-white hover:bg-[#A65340]'
                   : 'border border-[#E3E0D7] bg-white text-[#303A34] hover:bg-[#EAECE5]'
               }`}
-              onClick={() => restart('deviation')}
+              onClick={() => handleSelectMode('deviation')}
             >
               <Shuffle size={15} />
               Deviation
             </button>
+
             <button
               className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[10px] border border-[#E3E0D7] bg-transparent px-3.5 py-2.5 text-sm font-semibold text-[#303A34] transition-colors hover:bg-[#EAECE5]"
               onClick={() => restart(mode)}
@@ -712,27 +1125,105 @@ export default function Trainer({
               <RotateCcw size={15} />
               Restart
             </button>
-            <button
-              className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[10px] px-3.5 py-2.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                wrongAttempt
-                  ? 'border border-[#B96852] bg-[#B96852] text-white hover:bg-[#A65340]'
-                  : 'border border-[#E3E0D7] bg-transparent text-[#303A34] hover:bg-[#EAECE5]'
-              }`}
-              onClick={undoWrongMove}
-              disabled={!wrongAttempt}
-            >
-              <Undo2 size={15} />
-              Undo
-            </button>
           </div>
 
           <p className="-mt-1.5 text-[12.5px] text-[#707970]">
-            Tip: click a piece to highlight legal moves, then click a highlighted
-            square to move. If a move is wrong, it stays on the board with an X —
-            press Undo to retry.
+            {mode === 'practice'
+              ? 'Practice mode: follow the written move sequence below. The next piece and target square are highlighted in gold on the board.'
+              : 'Tip: click a piece to highlight legal moves, then click a highlighted square to move. Wrong moves reset automatically.'}
           </p>
 
-          {/* Coach explanation — highlighted gold */}
+          {/* Practice Guide */}
+          {mode === 'practice' && (
+            <div className="flex flex-col gap-2.5 rounded-xl border border-[#D8AD65]/60 bg-[#FBF5E8] p-3.5 shadow-[0_2px_10px_rgba(216,173,101,0.14)]">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#8a6a2f]">
+                  <BookOpen size={13} />
+                  Practice guide
+                </div>
+                {practiceHint ? (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#B96852]/30 bg-[#B96852] px-2.5 py-0.5 text-[11px] font-bold text-white">
+                    Next: {practiceHint.san}
+                  </span>
+                ) : done ? (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#829580]/40 bg-[#829580]/20 px-2.5 py-0.5 text-[11px] font-bold text-[#4f644d]">
+                    Completed
+                  </span>
+                ) : null}
+              </div>
+
+              {practiceLine && (
+                <div className="text-[12px] font-semibold text-[#303A34]">
+                  {practiceLine.name}
+                </div>
+              )}
+
+              {practiceHint && (
+                <div className="rounded-lg border border-[#D8AD65]/40 bg-white/80 px-2.5 py-2 text-[12.5px] text-[#303A34]">
+                  Play{' '}
+                  <strong className="text-[#B96852]">{practiceHint.san}</strong>{' '}
+                  (
+                  <span className="font-mono">
+                    {practiceHint.from} → {practiceHint.to}
+                  </span>
+                  )
+                  {practiceHint.note && (
+                    <div className="mt-1 text-[11.5px] text-[#707970]">
+                      {practiceHint.note}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {movePairs.length > 0 && (
+                <div
+                  className="flex flex-wrap gap-1.5"
+                  style={{
+                    fontFamily:
+                      'var(--font-dm-mono), ui-monospace, SFMono-Regular, Menlo, monospace',
+                  }}
+                >
+                  {movePairs.map((pair) => (
+                    <div
+                      key={pair.num}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#E3E0D7] bg-white/80 px-2 py-1 text-xs"
+                    >
+                      <span className="text-[#707970]">{pair.num}.</span>
+                      {pair.white && (
+                        <span
+                          className={`rounded px-1.5 py-0.5 font-semibold ${
+                            pair.whiteIdx < history.length
+                              ? 'bg-[#EAECE5] text-[#707970]'
+                              : pair.whiteIdx === history.length
+                              ? 'bg-[#B96852] text-white'
+                              : 'text-[#303A34]'
+                          }`}
+                        >
+                          {pair.white}
+                        </span>
+                      )}
+                      {pair.black && (
+                        <span
+                          className={`rounded px-1.5 py-0.5 font-semibold ${
+                            pair.blackIdx !== undefined &&
+                            pair.blackIdx < history.length
+                              ? 'bg-[#EAECE5] text-[#707970]'
+                              : pair.blackIdx === history.length
+                              ? 'bg-[#B96852] text-white'
+                              : 'text-[#303A34]'
+                          }`}
+                        >
+                          {pair.black}
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Coach explanation */}
           <div className="relative flex flex-col gap-2 overflow-hidden rounded-xl border border-[#D8AD65]/55 bg-[#FBF5E8] px-4 py-3.5 shadow-[0_2px_10px_rgba(216,173,101,0.14)]">
             <span className="absolute inset-y-0 left-0 w-1 bg-[#D8AD65]" />
 
