@@ -8,6 +8,7 @@ import {
   AlertCircle,
   ArrowRight,
   Check,
+  CheckCircle2,
   Eye,
   EyeOff,
   Lock,
@@ -31,6 +32,7 @@ export default function SignupPage() {
   const [showPassword, setShowPassword] = useState(false);
 
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const strength = useMemo(() => checkPassword(password), [password]);
@@ -48,6 +50,7 @@ export default function SignupPage() {
   async function handleSignup(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setSuccess(null);
 
     const trimmedUsername = username.trim();
 
@@ -79,6 +82,18 @@ export default function SignupPage() {
 
     if (res.error) {
       setError(res.error);
+      return;
+    }
+
+    // If Supabase requires email confirmation, no session is created yet —
+    // show a banner instead of navigating (AuthGate would bounce back to
+    // /login with no explanation otherwise).
+    if (res.needsConfirmation) {
+      setSuccess(
+        "Check your email for a confirmation link, then log in.",
+      );
+      setPassword("");
+      setConfirmPassword("");
       return;
     }
 
@@ -279,6 +294,13 @@ export default function SignupPage() {
             <div className="flex items-start gap-2 rounded-xl border border-[#C66B62]/30 bg-[#C66B62]/10 px-3.5 py-2.5 text-[13px] font-semibold text-[#9f4a42]">
               <AlertCircle size={16} className="mt-0.5 shrink-0" />
               <span>{error}</span>
+            </div>
+          )}
+
+          {success && (
+            <div className="flex items-start gap-2 rounded-xl border border-[#829580]/40 bg-[#829580]/15 px-3.5 py-2.5 text-[13px] font-semibold text-[#4f644d]">
+              <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
+              <span>{success}</span>
             </div>
           )}
 

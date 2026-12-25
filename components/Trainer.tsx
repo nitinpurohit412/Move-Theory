@@ -54,6 +54,14 @@ type WrongAttempt = {
 const OPPONENT_DELAY_MS = 500;
 const WRONG_UNDO_DELAY_MS = 850;
 
+/**
+ * Read the side to move directly from the FEN string instead of parsing the
+ * full FEN with `new Chess(fen).turn()`. Saves a chess.js instance per call.
+ */
+function turnFromFen(fen: string): 'w' | 'b' {
+  return fen.split(' ')[1] === 'b' ? 'b' : 'w';
+}
+
 function resolve(
   start: ChessNode,
   userColor: 'w' | 'b',
@@ -64,7 +72,7 @@ function resolve(
   let guard = 0;
 
   while (cur.children.length > 0 && guard++ < 100) {
-    const turn = new Chess(cur.fen).turn();
+    const turn = turnFromFen(cur.fen);
     if (turn === userColor) break;
 
     if (mode === 'deviation') {
@@ -191,6 +199,14 @@ export default function Trainer({
     opening.side === 'white' ? 'white' : 'black';
   const displayFen = wrongAttempt ? wrongAttempt.fen : node.fen;
 
+  // Memoized derived board state — avoids re-creating Chess instances inside
+  // squareStyles on every selection change.
+  const lastMove = useMemo(() => getLastMove(node), [node]);
+  const inCheckKing = useMemo(() => {
+    const game = new Chess(displayFen);
+    return game.inCheck() ? findKing(game, game.turn()) : null;
+  }, [displayFen]);
+
   useEffect(() => {
     setStore(loadStore());
   }, []);
@@ -300,14 +316,12 @@ export default function Trainer({
     return pairs;
   }, [practiceLine]);
 
-  // Compute next focus line for celebration modal
   const nextFocusLine = useMemo(() => {
     if (opening.lines.length === 0) return null;
     const currentId =
       completedLineId ?? node.lineId ?? activeLineId ?? opening.lines[0].id;
     const currentIdx = opening.lines.findIndex((l) => l.id === currentId);
 
-    // 1. Prefer next unpracticed line in this opening
     for (let offset = 1; offset < opening.lines.length; offset++) {
       const candidate = opening.lines[(currentIdx + offset + opening.lines.length) % opening.lines.length];
       const prog = store.lines[`${opening.id}::${candidate.id}`];
@@ -316,7 +330,6 @@ export default function Trainer({
       }
     }
 
-    // 2. Otherwise next line after current (wrap around)
     if (opening.lines.length > 1) {
       const nextIdx = (currentIdx + 1) % opening.lines.length;
       return opening.lines[nextIdx];
@@ -337,29 +350,22 @@ export default function Trainer({
         ...(styles[wrongAttempt.to] ?? {}),
         backgroundColor: 'rgba(198, 107, 98, 0.38)',
       };
-    } else {
-      const last = getLastMove(node);
-      if (last) {
-        styles[last.from] = {
-          ...(styles[last.from] ?? {}),
-          backgroundColor: 'rgba(227, 189, 114, 0.55)',
-        };
-        styles[last.to] = {
-          ...(styles[last.to] ?? {}),
-          backgroundColor: 'rgba(227, 189, 114, 0.72)',
-        };
-      }
+    } else if (lastMove) {
+      styles[lastMove.from] = {
+        ...(styles[lastMove.from] ?? {}),
+        backgroundColor: 'rgba(227, 189, 114, 0.55)',
+      };
+      styles[lastMove.to] = {
+        ...(styles[lastMove.to] ?? {}),
+        backgroundColor: 'rgba(227, 189, 114, 0.72)',
+      };
     }
 
-    const game = new Chess(displayFen);
-    if (game.inCheck()) {
-      const king = findKing(game, game.turn());
-      if (king) {
-        styles[king] = {
-          ...(styles[king] ?? {}),
-          backgroundColor: 'rgba(198, 107, 98, 0.78)',
-        };
-      }
+    if (inCheckKing) {
+      styles[inCheckKing] = {
+        ...(styles[inCheckKing] ?? {}),
+        backgroundColor: 'rgba(198, 107, 98, 0.78)',
+      };
     }
 
     if (mode === 'practice' && practiceHint && !wrongAttempt && !selectedSquare) {
@@ -400,7 +406,7 @@ export default function Trainer({
     }
 
     return styles;
-  }, [node, selectedSquare, legalMoves, wrongAttempt, displayFen, mode, practiceHint]);
+  }, [wrongAttempt, lastMove, inCheckKing, selectedSquare, legalMoves, mode, practiceHint]);
 
   const wrongSquare =
     wrongAttempt && boardWidth > 0
@@ -477,8 +483,10 @@ export default function Trainer({
   function attemptMove(source: string, target: string): boolean {
     if (done || isOpponentThinking || wrongAttempt) return false;
 
+    // Fast turn check before allocating a Chess instance.
+    if (turnFromFen(node.fen) !== userColor) return false;
+
     const game = new Chess(node.fen);
-    if (game.turn() !== userColor) return false;
 
     let move;
     try {
@@ -628,8 +636,10 @@ export default function Trainer({
   function handleSquareClick(square: string) {
     if (done || isOpponentThinking || wrongAttempt) return;
 
+    // Fast turn check before allocating a Chess instance.
+    if (turnFromFen(node.fen) !== userColor) return;
+
     const game = new Chess(node.fen);
-    if (game.turn() !== userColor) return;
 
     if (selectedSquare) {
       const target = legalMoves.find((m) => m.to === square);
@@ -651,7 +661,7 @@ export default function Trainer({
 
   const history = pathFromRoot(node);
   const stats = getOpeningStats(opening.id, store);
-  const turn = new Chess(node.fen).turn();
+  const turn = turnFromFen(node.fen);
   const cleanRun = mistakes === 0;
   const runAccuracy =
     runCorrect + mistakes > 0

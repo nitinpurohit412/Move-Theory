@@ -12,6 +12,7 @@ import { resetLocalStreak, syncStreakFromSupabase } from "@/lib/streak";
 import { CUSTOM_EVENT } from "@/lib/custom-openings";
 
 type AuthResult = { error: string | null };
+type SignUpResult = { error: string | null; needsConfirmation?: boolean };
 
 type AuthContextValue = {
   user: User | null;
@@ -22,7 +23,7 @@ type AuthContextValue = {
     email: string,
     password: string,
     username: string,
-  ) => Promise<AuthResult>;
+  ) => Promise<SignUpResult>;
   signOut: () => Promise<void>;
 };
 
@@ -118,10 +119,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     email: string,
     password: string,
     username: string,
-  ): Promise<AuthResult> {
+  ): Promise<SignUpResult> {
     if (!supabase) return { error: "Supabase is not configured." };
 
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
@@ -129,7 +130,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       },
     });
 
-    return { error: error?.message ?? null };
+    if (error) return { error: error.message };
+
+    // If "Confirm email" is enabled in Supabase, signUp succeeds but returns
+    // no session — the user must click the confirmation link first.
+    return { error: null, needsConfirmation: !data.session };
   }
 
   async function signOut() {

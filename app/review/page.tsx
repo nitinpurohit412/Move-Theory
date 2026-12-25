@@ -155,6 +155,33 @@ export default function ReviewPage() {
     return map;
   }, [customOpenings]);
 
+  // ---- All useMemo hooks MUST come before any early return. ----
+
+  const global = useMemo(
+    () =>
+      store
+        ? getGlobalStats(store)
+        : { accuracy: 0, completions: 0, practiced: 0, wrong: 0, correct: 0 },
+    [store],
+  );
+
+  const dueItems = useMemo(
+    (): SrsItem[] => (store ? getDueItems(store) : []),
+    [store],
+  );
+
+  const upcomingItems = useMemo(
+    (): SrsItem[] => (store ? getUpcomingItems(store) : []),
+    [store],
+  );
+
+  const masteredItems = useMemo(
+    (): SrsItem[] => (store ? getMasteredItems(store) : []),
+    [store],
+  );
+
+  // ---- End of hooks. Early return for loading state is now safe. ----
+
   async function confirmReset() {
     if (resetting) return;
 
@@ -205,13 +232,6 @@ export default function ReviewPage() {
       </main>
     );
   }
-
-  const progressStore = store;
-
-  const global = getGlobalStats(progressStore);
-  const dueItems = getDueItems(progressStore);
-  const upcomingItems = getUpcomingItems(progressStore);
-  const masteredItems = getMasteredItems(progressStore);
 
   return (
     <main className="mx-auto max-w-[1160px] px-3 py-7 pb-10 sm:px-6 sm:py-9">
@@ -320,6 +340,7 @@ export default function ReviewPage() {
         </div>
       )}
 
+      {/* Reset confirmation modal */}
       <AnimatePresence>
         {showResetModal && (
           <motion.div

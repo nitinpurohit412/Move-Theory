@@ -13,7 +13,6 @@ import {
   Plus,
   Sparkles,
   Target,
-  MessageSquareHeart
 } from "lucide-react";
 
 import { OPENINGS } from "@/data/openings";
@@ -22,8 +21,6 @@ import {
   getDueCount,
   getDueItems,
   getGlobalStats,
-  getOpeningDueCount,
-  getOpeningStats,
   loadStore,
   PROGRESS_EVENT,
   type Store,
@@ -32,7 +29,6 @@ import { CUSTOM_EVENT, loadCustomOpenings } from "@/lib/custom-openings";
 import { useAuth } from "@/components/AuthProvider";
 import { HomeSkeleton } from "@/components/Skeletons";
 import StreakBadge from "@/components/StreakBadge";
-import DeleteCustomOpeningButton from "@/components/DeleteCustomOpeningButton";
 
 function cleanVariationName(openingName: string, lineName: string) {
   let text = lineName.trim();
@@ -95,6 +91,8 @@ export default function HomePage() {
       window.removeEventListener("storage", refresh);
     };
   }, []);
+
+  // ---- All useMemo hooks MUST come before any early return. ----
 
   const nextDrill = useMemo(() => {
     if (!store || !customOpenings) return null;
@@ -180,6 +178,78 @@ export default function HomePage() {
     return null;
   }, [store, customOpenings]);
 
+  // Precompute per-opening stats in one O(M) pass instead of calling
+  // getOpeningStats / getOpeningDueCount per card (which is O(N×M) per render).
+  // Handles `store === null` internally so this hook can sit before the
+  // early return below.
+  const statsByOpening = useMemo(() => {
+    if (!store) return {};
+
+    const acc: Record<
+      string,
+      {
+        correct: number;
+        wrong: number;
+        completions: number;
+        practiced: number;
+        due: number;
+      }
+    > = {};
+    const now = Date.now();
+
+    for (const line of Object.values(store.lines)) {
+      const s = (acc[line.openingId] ??= {
+        correct: 0,
+        wrong: 0,
+        completions: 0,
+        practiced: 0,
+        due: 0,
+      });
+      s.correct += line.correctMoves;
+      s.wrong += line.wrongMoves;
+      s.completions += line.completions;
+      if (line.correctMoves + line.wrongMoves > 0) s.practiced += 1;
+      if (line.dueDate != null && line.dueDate <= now) s.due += 1;
+    }
+
+    const map: Record<
+      string,
+      { accuracy: number; practiced: number; completions: number; due: number }
+    > = {};
+    for (const [id, s] of Object.entries(acc)) {
+      const total = s.correct + s.wrong;
+      map[id] = {
+        accuracy: total ? Math.round((s.correct / total) * 100) : 0,
+        practiced: s.practiced,
+        completions: s.completions,
+        due: s.due,
+      };
+    }
+    return map;
+  }, [store]);
+
+  const global = useMemo(
+    () =>
+      store
+        ? getGlobalStats(store)
+        : { accuracy: 0, completions: 0, practiced: 0, wrong: 0, correct: 0 },
+    [store],
+  );
+
+  const dueTotal = useMemo(() => (store ? getDueCount(store) : 0), [store]);
+
+  const allOpenings = useMemo<Opening[]>(
+    () => [...OPENINGS, ...(customOpenings ?? [])],
+    [customOpenings],
+  );
+
+  const totalLines = useMemo(
+    () => allOpenings.reduce((sum, o) => sum + o.lines.length, 0),
+    [allOpenings],
+  );
+
+  // ---- End of hooks. Early return for loading state is now safe. ----
+
   const playerName = mounted ? (displayName ?? "player") : "player";
 
   const pageHead = (
@@ -195,22 +265,14 @@ export default function HomePage() {
           repetition.
         </p>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Link
-          href="/feedback"
-          className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[10px] border border-[#E3E0D7] bg-transparent px-3.5 py-2.5 text-sm font-semibold text-[#303A34] transition-colors hover:bg-[#EAECE5]"
-        >
-          <MessageSquareHeart size={16} />
-          Feedback & requests
-        </Link>
-        <Link
-          href="/review"
-          className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[10px] border border-[#E3E0D7] bg-transparent px-3.5 py-2.5 text-sm font-semibold text-[#303A34] transition-colors hover:bg-[#EAECE5]"
-        >
-          <BrainCircuit size={16} />
-          Open review queue
-        </Link>
-      </div>
+
+      <Link
+        href="/review"
+        className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[10px] border border-[#E3E0D7] bg-transparent px-3.5 py-2.5 text-sm font-semibold text-[#303A34] transition-colors hover:bg-[#EAECE5]"
+      >
+        <BrainCircuit size={16} />
+        Open review queue
+      </Link>
     </div>
   );
 
@@ -225,16 +287,16 @@ export default function HomePage() {
 
   const progressStore = store;
   const customList = customOpenings;
-  const allOpenings: Opening[] = [...OPENINGS, ...customList];
-
-  const global = getGlobalStats(progressStore);
-  const dueTotal = getDueCount(progressStore);
-
-  const totalLines = allOpenings.reduce((sum, o) => sum + o.lines.length, 0);
 
   function renderOpeningCard(opening: Opening, index: number) {
-    const stats = getOpeningStats(opening.id, progressStore);
-    const due = getOpeningDueCount(opening.id, progressStore);
+    const stats =
+      statsByOpening[opening.id] ?? {
+        accuracy: 0,
+        practiced: 0,
+        completions: 0,
+        due: 0,
+      };
+    const due = stats.due;
     const lineCount = opening.lines.length;
 
     let statusLabel = "Not started";
@@ -260,8 +322,7 @@ export default function HomePage() {
         className="flex flex-col gap-3 rounded-[14px] border border-[#E3E0D7] bg-white p-5 shadow-[0_2px_10px_rgba(48,58,52,0.05)] transition-colors hover:border-[#d6d2c7]"
         initial={{ opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.05 * index, duration: 0.25 }}
-        whileHover={{ y: -3 }}
+        transition={{ delay: Math.min(index * 0.05, 0.3), duration: 0.25 }}
       >
         <div className="flex items-start justify-between gap-2.5">
           <div>
@@ -328,13 +389,6 @@ export default function HomePage() {
           >
             Review
           </Link>
-          {opening.id.startsWith("custom-") && (
-            <DeleteCustomOpeningButton
-              openingId={opening.id}
-              openingName={opening.name}
-              variant="icon"
-            />
-          )}
         </div>
       </motion.article>
     );
@@ -427,10 +481,7 @@ export default function HomePage() {
         </motion.div>
       </div>
 
-      {/* Recommended next drill — cleaner, opening-first */}
-      <div
-        className={`mt-5 grid gap-4 ${nextDrill ? "grid-cols-1 lg:grid-cols-2" : "grid-cols-1"}`}
-      >
+      <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <StreakBadge variant="card" />
 
         {nextDrill && (
@@ -438,23 +489,28 @@ export default function HomePage() {
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.16 }}
-            className="flex flex-col gap-4 rounded-[16px] border border-[#E3E0D7] bg-white p-5 shadow-[0_2px_10px_rgba(48,58,52,0.05)] sm:flex-row sm:items-center sm:justify-between"
+            className="flex flex-wrap items-center justify-between gap-5 rounded-[16px] border border-[#E3E0D7] bg-white p-5 shadow-[0_2px_10px_rgba(48,58,52,0.05)]"
           >
             <div className="flex min-w-0 flex-1 items-center gap-4">
               <div className="grid h-12 w-12 shrink-0 place-items-center rounded-[14px] bg-[#B96852]/12 text-[#B96852]">
                 <Target size={24} />
               </div>
 
-              <div className="min-w-0 flex-1">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-[#B96852]">
-                  Recommended next drill
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#B96852]">
+                    Recommended next drill
+                  </span>
+                  <span className="rounded-full border border-[#E3E0D7] bg-[#F6F4EE] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#707970]">
+                    {nextDrill.reason}
+                  </span>
                 </div>
 
-                <h3 className="mt-0.5 text-lg font-bold leading-tight tracking-tight text-[#303A34]">
+                <h3 className="mt-1 truncate text-lg font-bold tracking-tight text-[#303A34]">
                   {nextDrill.openingName}
                 </h3>
 
-                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#707970]">
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#707970]">
                   <span
                     className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
                       nextDrill.side === "white"
@@ -467,11 +523,9 @@ export default function HomePage() {
                   <span className="font-medium text-[#303A34]">
                     {nextDrill.variation}
                   </span>
-                  <span aria-hidden="true">·</span>
-                  <span>{nextDrill.reason}</span>
                   {nextDrill.accuracy !== null && (
                     <>
-                      <span aria-hidden="true">·</span>
+                      <span>·</span>
                       <span>{nextDrill.accuracy}% accuracy</span>
                     </>
                   )}
@@ -481,7 +535,7 @@ export default function HomePage() {
 
             <Link
               href={`/train/${nextDrill.openingId}?line=${nextDrill.lineId}`}
-              className="inline-flex w-full shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-[10px] border border-[#B96852] bg-[#B96852] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#A65340] sm:w-auto"
+              className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[10px] border border-[#B96852] bg-[#B96852] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#A65340]"
             >
               <Play size={15} />
               Start drill
