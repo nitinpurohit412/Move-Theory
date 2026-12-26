@@ -58,8 +58,8 @@ type WrongAttempt = {
   previousLastCoachNote: string | null;
 };
 
-const OPPONENT_DELAY_MS = 250;
-const WRONG_UNDO_DELAY_MS = 500;
+const OPPONENT_DELAY_MS = 350;
+const WRONG_UNDO_DELAY_MS = 600;
 
 function turnFromFen(fen: string): "w" | "b" {
   return fen.split(" ")[1] === "b" ? "b" : "w";
