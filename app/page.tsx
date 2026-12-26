@@ -22,6 +22,7 @@ import {
   PROGRESS_EVENT,
   type Store,
 } from "@/lib/storage";
+
 import { useAuth } from "@/components/AuthProvider";
 import { HomeSkeleton } from "@/components/Skeletons";
 import StreakBadge from "@/components/StreakBadge";

@@ -17,6 +17,13 @@ import {
   Trash2,
   Undo2,
 } from "lucide-react";
+import { playSound } from "@/lib/sound";
+import {
+  BOARD_THEMES,
+  BOARD_THEME_EVENT,
+  getBoardThemeId,
+} from "@/lib/board-themes";
+import BoardThemePicker from "@/components/BoardThemePicker";
 import { toast } from "sonner";
 
 import type { Opening } from "@/data/openings";
@@ -51,6 +58,17 @@ export default function CustomOpeningPage() {
 
   const boardOuterRef = useRef<HTMLDivElement>(null);
   const [boardWidth, setBoardWidth] = useState(0);
+  const [boardThemeId, setBoardThemeId] = useState("sage");
+
+  useEffect(() => {
+    setBoardThemeId(getBoardThemeId());
+    const onTheme = () => setBoardThemeId(getBoardThemeId());
+    window.addEventListener(BOARD_THEME_EVENT, onTheme);
+    return () => window.removeEventListener(BOARD_THEME_EVENT, onTheme);
+  }, []);
+
+  const boardTheme =
+    BOARD_THEMES.find((t) => t.id === boardThemeId) ?? BOARD_THEMES[0];
 
   useEffect(() => {
     const el = boardOuterRef.current;
@@ -138,6 +156,12 @@ export default function CustomOpeningPage() {
     setFen(game.fen());
     setMoves((prev) => [...prev, move.san]);
     setSelectedSquare(null);
+    const wasCapture =
+      !!move.captured || move.flags.includes("c") || move.flags.includes("e");
+    playSound(wasCapture ? "capture" : "move");
+    if (game.inCheck()) {
+      window.setTimeout(() => playSound("check"), 90);
+    }
     return true;
   }
 
@@ -278,8 +302,8 @@ export default function CustomOpeningPage() {
                   boardOrientation={side}
                   arePiecesDraggable
                   boardWidth={boardWidth}
-                  customDarkSquareStyle={{ backgroundColor: "#929d91" }}
-                  customLightSquareStyle={{ backgroundColor: "#f0e9dc" }}
+                  customDarkSquareStyle={{ backgroundColor: boardTheme.dark }}
+                  customLightSquareStyle={{ backgroundColor: boardTheme.light }}
                   customBoardStyle={{
                     borderRadius: "10px",
                     overflow: "hidden",
@@ -396,6 +420,7 @@ export default function CustomOpeningPage() {
               <Save size={15} />
               Save opening
             </button>
+            <BoardThemePicker />
           </div>
 
           <div className="rounded-xl border border-[#E3E0D7] bg-[#EAECE5] p-3">

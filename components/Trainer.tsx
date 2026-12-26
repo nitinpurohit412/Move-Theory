@@ -1,12 +1,12 @@
-"use client";
+'use client';
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Chess } from "chess.js";
-import { Chessboard } from "react-chessboard";
-import { AnimatePresence, motion } from "motion/react";
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { Chess } from 'chess.js';
+import { Chessboard } from 'react-chessboard';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -14,37 +14,45 @@ import {
   BookOpen,
   BrainCircuit,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   GraduationCap,
   Lightbulb,
   Play,
+  RefreshCw,
   RotateCcw,
   Shuffle,
   Sparkles,
   Target,
   Trophy,
   X,
-} from "lucide-react";
-import { toast } from "sonner";
+} from 'lucide-react';
+import { toast } from 'sonner';
 
-import {
-  buildTree,
-  randomPick,
-  pathFromRoot,
-  type ChessNode,
-} from "@/lib/chess-tree";
-import type { Opening } from "@/data/openings";
+import { buildTree, randomPick, pathFromRoot, type ChessNode } from '@/lib/chess-tree';
+import type { Opening } from '@/data/openings';
 import {
   getOpeningStats,
   loadStore,
   recordCompletion,
   recordMove,
   type Store,
-} from "@/lib/storage";
-import { recordActivity } from "@/lib/streak";
-import { getOpeningFamily, type FamilyVariation } from "@/lib/opening-families";
+} from '@/lib/storage';
+import { recordActivity } from '@/lib/streak';
+import {
+  getOpeningFamily,
+  type FamilyVariation,
+} from '@/lib/opening-families';
+import { playSound } from '@/lib/sound';
+import {
+  BOARD_THEMES,
+  BOARD_THEME_EVENT,
+  getBoardThemeId,
+} from '@/lib/board-themes';
+import BoardThemePicker from '@/components/BoardThemePicker';
 
-type Mode = "guided" | "practice" | "deviation";
-type Feedback = { type: "wrong"; message: string };
+type Mode = 'guided' | 'practice' | 'deviation';
+type Feedback = { type: 'wrong'; message: string };
 type LegalTarget = { to: string; capture: boolean };
 
 type WrongAttempt = {
@@ -58,18 +66,22 @@ type WrongAttempt = {
   previousLastCoachNote: string | null;
 };
 
-const OPPONENT_DELAY_MS = 350;
-const WRONG_UNDO_DELAY_MS = 600;
+const OPPONENT_DELAY_MS = 250;
+const WRONG_UNDO_DELAY_MS = 500;
 
-function turnFromFen(fen: string): "w" | "b" {
-  return fen.split(" ")[1] === "b" ? "b" : "w";
+function turnFromFen(fen: string): 'w' | 'b' {
+  return fen.split(' ')[1] === 'b' ? 'b' : 'w';
+}
+
+function countPieces(fen: string): number {
+  return fen.split(' ')[0].replace(/[^a-zA-Z]/g, '').length;
 }
 
 function resolve(
   start: ChessNode,
-  userColor: "w" | "b",
+  userColor: 'w' | 'b',
   mode: Mode,
-  focusLineId?: string,
+  focusLineId?: string
 ): ChessNode {
   let cur = start;
   let guard = 0;
@@ -78,12 +90,10 @@ function resolve(
     const turn = turnFromFen(cur.fen);
     if (turn === userColor) break;
 
-    if (mode === "deviation") {
+    if (mode === 'deviation') {
       cur = randomPick(cur.children);
     } else if (focusLineId) {
-      const preferred = cur.children.find((c) =>
-        c.lineIds.includes(focusLineId),
-      );
+      const preferred = cur.children.find((c) => c.lineIds.includes(focusLineId));
       cur = preferred ?? cur.children[0];
     } else {
       cur = cur.children[0];
@@ -102,10 +112,10 @@ function pieceAt(game: Chess, square: string) {
   return null;
 }
 
-function findKing(game: Chess, color: "w" | "b"): string | null {
+function findKing(game: Chess, color: 'w' | 'b'): string | null {
   for (const row of game.board()) {
     for (const cell of row) {
-      if (cell && cell.type === "k" && cell.color === color) return cell.square;
+      if (cell && cell.type === 'k' && cell.color === color) return cell.square;
     }
   }
   return null;
@@ -122,15 +132,11 @@ function getLastMove(node: ChessNode): { from: string; to: string } | null {
   }
 }
 
-function squareToXY(
-  square: string,
-  orientation: "white" | "black",
-  boardWidth: number,
-) {
+function squareToXY(square: string, orientation: 'white' | 'black', boardWidth: number) {
   const file = square.charCodeAt(0) - 97;
   const rank = parseInt(square[1], 10);
-  const col = orientation === "white" ? file : 7 - file;
-  const row = orientation === "white" ? 8 - rank : rank - 1;
+  const col = orientation === 'white' ? file : 7 - file;
+  const row = orientation === 'white' ? 8 - rank : rank - 1;
   const size = boardWidth / 8;
   return { left: col * size, top: row * size, size };
 }
@@ -146,7 +152,7 @@ export default function Trainer({
 }) {
   const router = useRouter();
   const tree = useMemo(() => buildTree(opening), [opening]);
-  const userColor: "w" | "b" = opening.side === "white" ? "w" : "b";
+  const userColor: 'w' | 'b' = opening.side === 'white' ? 'w' : 'b';
 
   const lineNameById = useMemo(() => {
     const map: Record<string, string> = {};
@@ -154,22 +160,21 @@ export default function Trainer({
     return map;
   }, [opening]);
 
-  const [activeLineId, setActiveLineId] = useState<string | undefined>(
-    focusLineId,
-  );
+  const [activeLineId, setActiveLineId] = useState<string | undefined>(focusLineId);
 
   const focusLine = useMemo(
     () => opening.lines.find((l) => l.id === activeLineId),
-    [opening, activeLineId],
+    [opening, activeLineId]
   );
 
   const initialNode = useMemo(
-    () => resolve(tree, userColor, "guided", activeLineId),
-    [tree, userColor, activeLineId],
+    () => resolve(tree, userColor, 'guided', activeLineId),
+    [tree, userColor, activeLineId]
   );
 
-  const [mode, setMode] = useState<Mode>("guided");
+  const [mode, setMode] = useState<Mode>('guided');
   const [node, setNode] = useState<ChessNode>(initialNode);
+  const [redoStack, setRedoStack] = useState<ChessNode[]>([]);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [topError, setTopError] = useState<string | null>(null);
   const [mistakes, setMistakes] = useState(0);
@@ -181,11 +186,14 @@ export default function Trainer({
   const [lastCoachNote, setLastCoachNote] = useState<string | null>(
     initialNode.note ??
       opening.lines.find((l) => l.id === activeLineId)?.idea ??
-      opening.description,
+      opening.description
   );
   const [selectedSquare, setSelectedSquare] = useState<string | null>(null);
   const [isOpponentThinking, setIsOpponentThinking] = useState(false);
   const [wrongAttempt, setWrongAttempt] = useState<WrongAttempt | null>(null);
+
+  const [flipped, setFlipped] = useState(false);
+  const [boardThemeId, setBoardThemeId] = useState('sage');
 
   const opponentTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wrongUndoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -209,8 +217,24 @@ export default function Trainer({
     return () => ro.disconnect();
   }, []);
 
-  const orientation: "white" | "black" =
-    opening.side === "white" ? "white" : "black";
+  useEffect(() => {
+    setBoardThemeId(getBoardThemeId());
+    const onTheme = () => setBoardThemeId(getBoardThemeId());
+    window.addEventListener(BOARD_THEME_EVENT, onTheme);
+    return () => window.removeEventListener(BOARD_THEME_EVENT, onTheme);
+  }, []);
+
+  const boardTheme =
+    BOARD_THEMES.find((t) => t.id === boardThemeId) ?? BOARD_THEMES[0];
+
+  const baseOrientation: 'white' | 'black' =
+    opening.side === 'white' ? 'white' : 'black';
+  const orientation: 'white' | 'black' = flipped
+    ? baseOrientation === 'white'
+      ? 'black'
+      : 'white'
+    : baseOrientation;
+
   const displayFen = wrongAttempt ? wrongAttempt.fen : node.fen;
 
   const lastMove = useMemo(() => getLastMove(node), [node]);
@@ -271,19 +295,18 @@ export default function Trainer({
       .filter((m) => m.from === selectedSquare)
       .map((m) => ({
         to: m.to,
-        capture: m.flags.includes("c") || m.flags.includes("e"),
+        capture: m.flags.includes('c') || m.flags.includes('e'),
       }));
   }, [selectedSquare, node.fen, userColor, wrongAttempt]);
 
   const practiceLine = useMemo(() => {
-    if (mode !== "practice") return null;
+    if (mode !== 'practice') return null;
     return focusLine ?? opening.lines[0] ?? null;
   }, [mode, focusLine, opening.lines]);
 
   const nextExpectedNode = useMemo(() => {
     if (done || wrongAttempt) return null;
-    const focusActive =
-      (mode === "guided" || mode === "practice") && !!activeLineId;
+    const focusActive = (mode === 'guided' || mode === 'practice') && !!activeLineId;
     const candidates = focusActive
       ? node.children.filter((c) => c.lineIds.includes(activeLineId!))
       : node.children;
@@ -291,7 +314,9 @@ export default function Trainer({
   }, [done, wrongAttempt, mode, activeLineId, node]);
 
   const practiceHint = useMemo(() => {
-    if (mode !== "practice" || !nextExpectedNode) return null;
+    if (mode !== 'practice' || !nextExpectedNode) return null;
+    if (isOpponentThinking) return null;
+    if (turnFromFen(node.fen) !== userColor) return null;
     try {
       const g = new Chess(node.fen);
       const mv = g.move(nextExpectedNode.san);
@@ -304,7 +329,7 @@ export default function Trainer({
     } catch {
       return null;
     }
-  }, [mode, nextExpectedNode, node.fen]);
+  }, [mode, nextExpectedNode, node.fen, isOpponentThinking, userColor]);
 
   const movePairs = useMemo(() => {
     const list = practiceLine?.moves ?? [];
@@ -331,7 +356,7 @@ export default function Trainer({
 
   const familyName = useMemo(
     () => getOpeningFamily(opening.name),
-    [opening.name],
+    [opening.name]
   );
 
   const familyNext = useMemo(() => {
@@ -352,7 +377,8 @@ export default function Trainer({
       completedLineId ?? node.lineId ?? activeLineId ?? opening.lines[0]?.id;
 
     const currentIdx = allLines.findIndex(
-      (item) => item.openingId === opening.id && item.lineId === currentLineId,
+      (item) =>
+        item.openingId === opening.id && item.lineId === currentLineId
     );
 
     const isCompleted = (item: FamilyVariation) => {
@@ -394,45 +420,27 @@ export default function Trainer({
     if (wrongAttempt) {
       styles[wrongAttempt.from] = {
         ...(styles[wrongAttempt.from] ?? {}),
-        backgroundColor: "rgba(198, 107, 98, 0.28)",
+        backgroundColor: 'rgba(198, 107, 98, 0.28)',
       };
       styles[wrongAttempt.to] = {
         ...(styles[wrongAttempt.to] ?? {}),
-        backgroundColor: "rgba(198, 107, 98, 0.38)",
+        backgroundColor: 'rgba(198, 107, 98, 0.38)',
       };
     } else if (lastMove) {
       styles[lastMove.from] = {
         ...(styles[lastMove.from] ?? {}),
-        backgroundColor: "rgba(227, 189, 114, 0.55)",
+        backgroundColor: 'rgba(227, 189, 114, 0.55)',
       };
       styles[lastMove.to] = {
         ...(styles[lastMove.to] ?? {}),
-        backgroundColor: "rgba(227, 189, 114, 0.72)",
+        backgroundColor: 'rgba(227, 189, 114, 0.72)',
       };
     }
 
     if (inCheckKing) {
       styles[inCheckKing] = {
         ...(styles[inCheckKing] ?? {}),
-        backgroundColor: "rgba(198, 107, 98, 0.78)",
-      };
-    }
-
-    if (
-      mode === "practice" &&
-      practiceHint &&
-      !wrongAttempt &&
-      !selectedSquare
-    ) {
-      styles[practiceHint.from] = {
-        ...(styles[practiceHint.from] ?? {}),
-        boxShadow: "inset 0 0 0 4px rgba(216, 173, 101, 0.95)",
-        backgroundColor: "rgba(216, 173, 101, 0.28)",
-      };
-      styles[practiceHint.to] = {
-        ...(styles[practiceHint.to] ?? {}),
-        backgroundColor: "rgba(216, 173, 101, 0.22)",
-        boxShadow: "inset 0 0 0 3px rgba(185, 104, 82, 0.65)",
+        backgroundColor: 'rgba(198, 107, 98, 0.78)',
       };
     }
 
@@ -440,7 +448,7 @@ export default function Trainer({
       if (selectedSquare) {
         styles[selectedSquare] = {
           ...(styles[selectedSquare] ?? {}),
-          backgroundColor: "#B0A5C5",
+          backgroundColor: '#B0A5C5',
         };
       }
 
@@ -448,16 +456,27 @@ export default function Trainer({
         if (m.capture) {
           styles[m.to] = {
             ...(styles[m.to] ?? {}),
-            boxShadow: "inset 0 0 0 4px rgba(130, 149, 128, 0.85)",
+            boxShadow: 'inset 0 0 0 4px rgba(130, 149, 128, 0.85)',
           };
         } else {
           styles[m.to] = {
             ...(styles[m.to] ?? {}),
             backgroundImage:
-              "radial-gradient(circle, rgba(130, 149, 128, 0.9) 16%, transparent 18%)",
+              'radial-gradient(circle, rgba(130, 149, 128, 0.9) 16%, transparent 18%)',
           };
         }
       }
+    }
+
+    if (mode === 'practice' && practiceHint && !wrongAttempt) {
+      styles[practiceHint.from] = {
+        ...(styles[practiceHint.from] ?? {}),
+        backgroundColor: '#22D3EE',
+      };
+      styles[practiceHint.to] = {
+        ...(styles[practiceHint.to] ?? {}),
+        backgroundColor: 'rgba(34, 211, 238, 0.42)',
+      };
     }
 
     return styles;
@@ -476,7 +495,7 @@ export default function Trainer({
       ? squareToXY(wrongAttempt.to, orientation, boardWidth)
       : null;
 
-  function restart(m: Mode, lineIdOverride = activeLineId) {
+  function clearTransientState() {
     clearOpponentTimer();
     clearWrongUndoTimer();
     clearTopErrorTimer();
@@ -484,21 +503,27 @@ export default function Trainer({
     setWrongAttempt(null);
     setFeedback(null);
     setTopError(null);
+    setSelectedSquare(null);
+  }
+
+  function restart(m: Mode, lineIdOverride = activeLineId) {
+    clearTransientState();
     setDone(false);
     setShowCelebration(false);
     setCompletedLineId(null);
+    setRedoStack([]);
     setMode(m);
 
     const effectiveLineId =
-      m === "practice"
-        ? (lineIdOverride ?? activeLineId ?? opening.lines[0]?.id)
+      m === 'practice'
+        ? lineIdOverride ?? activeLineId ?? opening.lines[0]?.id
         : lineIdOverride;
 
     const next = resolve(
       tree,
       userColor,
       m,
-      m === "guided" || m === "practice" ? effectiveLineId : undefined,
+      m === 'guided' || m === 'practice' ? effectiveLineId : undefined
     );
     const nextFocusLine = opening.lines.find((l) => l.id === effectiveLineId);
 
@@ -508,16 +533,73 @@ export default function Trainer({
     setDone(next.children.length === 0);
     setLastCoachNote(
       next.note ??
-        (m === "guided" || m === "practice"
-          ? nextFocusLine?.idea
-          : undefined) ??
-        opening.description,
+        (m === 'guided' || m === 'practice' ? nextFocusLine?.idea : undefined) ??
+        opening.description
     );
-    setSelectedSquare(null);
   }
 
+  function stepBack() {
+    if (!node.parent) return;
+    clearTransientState();
+    setDone(false);
+    setShowCelebration(false);
+    setCompletedLineId(null);
+    setRedoStack((stack) => [node, ...stack]);
+    const prev = node.parent;
+    setNode(prev);
+    setLastCoachNote(
+      prev.note ??
+        (mode === 'guided' || mode === 'practice' ? focusLine?.idea : undefined) ??
+        opening.description
+    );
+  }
+
+  function stepForward() {
+    if (redoStack.length === 0) return;
+    clearTransientState();
+    const [next, ...rest] = redoStack;
+    setRedoStack(rest);
+    setNode(next);
+    setDone(next.children.length === 0);
+    setLastCoachNote(
+      next.note ??
+        (mode === 'guided' || mode === 'practice' ? focusLine?.idea : undefined) ??
+        opening.description
+    );
+  }
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey
+      ) {
+        return;
+      }
+
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        stepBack();
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        stepForward();
+      } else if (e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        setFlipped((f) => !f);
+      }
+    }
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [node, redoStack, mode, focusLine, opening.description]);
+
   function handleSelectMode(nextMode: Mode) {
-    if (nextMode === "practice" && !activeLineId && opening.lines.length > 0) {
+    if (nextMode === 'practice' && !activeLineId && opening.lines.length > 0) {
       const firstId = opening.lines[0].id;
       setActiveLineId(firstId);
       restart(nextMode, firstId);
@@ -542,7 +624,7 @@ export default function Trainer({
   function handleReplayLine() {
     const targetId = completedLineId ?? activeLineId ?? opening.lines[0]?.id;
     if (targetId) setActiveLineId(targetId);
-    restart(mode === "deviation" ? "guided" : mode, targetId);
+    restart(mode === 'deviation' ? 'guided' : mode, targetId);
   }
 
   function attemptMove(source: string, target: string): boolean {
@@ -554,14 +636,13 @@ export default function Trainer({
 
     let move;
     try {
-      move = game.move({ from: source, to: target, promotion: "q" });
+      move = game.move({ from: source, to: target, promotion: 'q' });
     } catch {
       return false;
     }
     if (!move) return false;
 
-    const focusActive =
-      (mode === "guided" || mode === "practice") && !!activeLineId;
+    const focusActive = (mode === 'guided' || mode === 'practice') && !!activeLineId;
     const candidates = focusActive
       ? node.children.filter((c) => c.lineIds.includes(activeLineId!))
       : node.children;
@@ -570,7 +651,7 @@ export default function Trainer({
 
     if (!child) {
       const correctNode = candidates[0];
-      const correctSan = correctNode?.san ?? "…";
+      const correctSan = correctNode?.san ?? '…';
       const lineIdsForStats = focusActive ? [activeLineId!] : node.lineIds;
 
       recordMove(opening.id, lineIdsForStats, lineNameById, false);
@@ -589,12 +670,13 @@ export default function Trainer({
       });
       setSelectedSquare(null);
 
-      const extra = correctNode?.note ? ` — ${correctNode.note}` : "";
+      const extra = correctNode?.note ? ` — ${correctNode.note}` : '';
       const msg = `Wrong move. Play ${correctSan} instead${extra}.`;
-      setFeedback({ type: "wrong", message: msg });
+      setFeedback({ type: 'wrong', message: msg });
       setTopError(
-        `Play ${correctSan} instead${extra ? ` — ${correctNode.note}` : ""}`,
+        `Play ${correctSan} instead${extra ? ` — ${correctNode.note}` : ''}`
       );
+      playSound('wrong');
 
       clearTopErrorTimer();
       topErrorTimer.current = setTimeout(() => {
@@ -618,28 +700,38 @@ export default function Trainer({
     setWrongAttempt(null);
     setStore(loadStore());
 
+    setRedoStack([]);
     setNode(child);
     setLastCoachNote(
       (prev) =>
         child.note ??
         prev ??
         (focusActive ? focusLine?.idea : undefined) ??
-        opening.description,
+        opening.description
     );
     setSelectedSquare(null);
+
+    const wasCapture =
+      !!move.captured ||
+      move.flags.includes('c') ||
+      move.flags.includes('e');
+    playSound(wasCapture ? 'capture' : 'move');
+    if (game.inCheck()) {
+      window.setTimeout(() => playSound('check'), 90);
+    }
 
     const streakRes = recordActivity();
     if (streakRes.incremented) {
       toast.success(
         streakRes.streak > 1
           ? `🔥 ${streakRes.streak}-day streak!`
-          : "🔥 Streak started!",
+          : '🔥 Streak started!',
         {
           description:
             streakRes.streak > 1
-              ? "Keep practicing daily to grow your streak."
-              : "Practice at least one correct move every day to keep it going.",
-        },
+              ? 'Keep practicing daily to grow your streak.'
+              : 'Practice at least one correct move every day to keep it going.',
+        }
       );
     }
 
@@ -654,7 +746,7 @@ export default function Trainer({
         child,
         userColor,
         mode,
-        focusActive ? activeLineId : undefined,
+        focusActive ? activeLineId : undefined
       );
       setNode(next);
       setLastCoachNote(
@@ -663,32 +755,38 @@ export default function Trainer({
           child.note ??
           (focusActive ? focusLine?.idea : undefined) ??
           prev ??
-          opening.description,
+          opening.description
       );
+
+      if (next.fen !== child.fen) {
+        const oppCaptured = countPieces(next.fen) < countPieces(child.fen);
+        playSound(oppCaptured ? 'capture' : 'move');
+        if (new Chess(next.fen).inCheck()) {
+          window.setTimeout(() => playSound('check'), 90);
+        }
+      }
 
       if (next.children.length === 0) {
         const finishedLineId =
-          next.lineId ??
-          activeLineId ??
-          child.lineIds[0] ??
-          opening.lines[0]?.id;
+          next.lineId ?? activeLineId ?? child.lineIds[0] ?? opening.lines[0]?.id;
         if (finishedLineId) {
           const cleanRun = mistakes === 0;
           recordCompletion(
             opening.id,
             finishedLineId,
             lineNameById[finishedLineId] ?? finishedLineId,
-            cleanRun,
+            cleanRun
           );
           setCompletedLineId(finishedLineId);
-          toast.success(cleanRun ? "Clean run!" : "Line completed", {
+          toast.success(cleanRun ? 'Clean run!' : 'Line completed', {
             description: cleanRun
-              ? "Interval extended. See you in a few days."
-              : "Mistakes reset the timer — review again soon.",
+              ? 'Interval extended. See you in a few days.'
+              : 'Mistakes reset the timer — review again soon.',
           });
         }
         setDone(true);
         setShowCelebration(true);
+        playSound('complete');
       }
 
       setStore(loadStore());
@@ -728,7 +826,7 @@ export default function Trainer({
   const history = useMemo(() => pathFromRoot(node), [node]);
   const stats = useMemo(
     () => getOpeningStats(opening.id, store),
-    [opening.id, store],
+    [opening.id, store]
   );
   const turn = turnFromFen(node.fen);
   const cleanRun = mistakes === 0;
@@ -740,15 +838,15 @@ export default function Trainer({
     (completedLineId && lineNameById[completedLineId]) ||
     focusLine?.name ||
     opening.lines[0]?.name ||
-    "Line";
+    'Line';
 
   const turnLabel = wrongAttempt
-    ? "Wrong move — resetting…"
+    ? 'Wrong move — resetting…'
     : isOpponentThinking
-      ? "Opponent thinking…"
-      : turn === "w"
-        ? "White to move"
-        : "Black to move";
+    ? 'Opponent thinking…'
+    : turn === 'w'
+    ? 'White to move'
+    : 'Black to move';
 
   return (
     <div className="flex flex-col gap-5">
@@ -756,10 +854,10 @@ export default function Trainer({
       <AnimatePresence>
         {topError && (
           <motion.div
-            initial={{ opacity: 0, y: -24, x: "-50%" }}
-            animate={{ opacity: 1, y: 0, x: "-50%" }}
-            exit={{ opacity: 0, y: -24, x: "-50%" }}
-            transition={{ type: "spring", stiffness: 400, damping: 30 }}
+            initial={{ opacity: 0, y: -24, x: '-50%' }}
+            animate={{ opacity: 1, y: 0, x: '-50%' }}
+            exit={{ opacity: 0, y: -24, x: '-50%' }}
+            transition={{ type: 'spring', stiffness: 400, damping: 30 }}
             className="fixed top-4 left-1/2 z-[100] w-[calc(100%-2rem)] max-w-md rounded-xl border border-[#C66B62]/40 bg-white/95 px-4 py-3 shadow-[0_12px_32px_rgba(48,58,52,0.2)] backdrop-blur-md"
           >
             <div className="flex items-start gap-2.5">
@@ -767,9 +865,7 @@ export default function Trainer({
                 <AlertTriangle size={16} />
               </span>
               <div className="min-w-0">
-                <div className="text-sm font-bold text-[#303A34]">
-                  Wrong move
-                </div>
+                <div className="text-sm font-bold text-[#303A34]">Wrong move</div>
                 <div className="mt-0.5 text-xs font-medium leading-relaxed text-[#707970]">
                   {topError}
                 </div>
@@ -797,7 +893,7 @@ export default function Trainer({
               initial={{ opacity: 0, scale: 0.92, y: 18 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.92, y: 18 }}
-              transition={{ type: "spring", stiffness: 360, damping: 28 }}
+              transition={{ type: 'spring', stiffness: 360, damping: 28 }}
               onClick={(e) => e.stopPropagation()}
             >
               <button
@@ -809,51 +905,14 @@ export default function Trainer({
                 <X size={17} />
               </button>
 
-              {/* Decorative floating dots */}
               <div className="pointer-events-none absolute inset-0 overflow-hidden">
                 {[
-                  {
-                    left: "12%",
-                    top: "16%",
-                    color: "#B96852",
-                    size: 8,
-                    delay: 0,
-                  },
-                  {
-                    left: "84%",
-                    top: "20%",
-                    color: "#D8AD65",
-                    size: 10,
-                    delay: 0.08,
-                  },
-                  {
-                    left: "18%",
-                    top: "42%",
-                    color: "#829580",
-                    size: 7,
-                    delay: 0.14,
-                  },
-                  {
-                    left: "78%",
-                    top: "48%",
-                    color: "#B0A5C5",
-                    size: 8,
-                    delay: 0.05,
-                  },
-                  {
-                    left: "48%",
-                    top: "12%",
-                    color: "#D8AD65",
-                    size: 6,
-                    delay: 0.18,
-                  },
-                  {
-                    left: "26%",
-                    top: "24%",
-                    color: "#B0A5C5",
-                    size: 6,
-                    delay: 0.1,
-                  },
+                  { left: '12%', top: '16%', color: '#B96852', size: 8, delay: 0 },
+                  { left: '84%', top: '20%', color: '#D8AD65', size: 10, delay: 0.08 },
+                  { left: '18%', top: '42%', color: '#829580', size: 7, delay: 0.14 },
+                  { left: '78%', top: '48%', color: '#B0A5C5', size: 8, delay: 0.05 },
+                  { left: '48%', top: '12%', color: '#D8AD65', size: 6, delay: 0.18 },
+                  { left: '26%', top: '24%', color: '#B0A5C5', size: 6, delay: 0.1 },
                 ].map((dot, i) => (
                   <motion.span
                     key={i}
@@ -870,7 +929,7 @@ export default function Trainer({
                     transition={{
                       duration: 0.6,
                       delay: dot.delay,
-                      ease: "easeOut",
+                      ease: 'easeOut',
                     }}
                   />
                 ))}
@@ -880,7 +939,7 @@ export default function Trainer({
                 <motion.div
                   initial={{ scale: 0.6, rotate: -12 }}
                   animate={{ scale: 1, rotate: 0 }}
-                  transition={{ type: "spring", stiffness: 320, damping: 16 }}
+                  transition={{ type: 'spring', stiffness: 320, damping: 16 }}
                 >
                   <Trophy size={30} />
                 </motion.div>
@@ -888,14 +947,14 @@ export default function Trainer({
 
               <div className="inline-flex items-center gap-1.5 rounded-full border border-[#D8AD65]/45 bg-[#FBF5E8] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#8a6a2f]">
                 <Sparkles size={12} />
-                {cleanRun ? "Clean run" : "Line complete"}
+                {cleanRun ? 'Clean run' : 'Line complete'}
               </div>
 
               <h2
                 id="completion-modal-title"
                 className="mt-2 text-2xl font-bold tracking-tight text-[#303A34]"
               >
-                {cleanRun ? "Excellent work!" : "Line finished"}
+                {cleanRun ? 'Excellent work!' : 'Line finished'}
               </h2>
 
               <p className="mt-1 text-sm text-[#707970]">
@@ -938,7 +997,7 @@ export default function Trainer({
                     {familyNext.next.openingName}
                   </div>
                   {familyNext.next.lineName &&
-                    familyNext.next.lineName !== "Main line" && (
+                    familyNext.next.lineName !== 'Main line' && (
                       <div className="mt-0.5 truncate text-xs text-[#707970]">
                         {familyNext.next.lineName}
                       </div>
@@ -1022,9 +1081,9 @@ export default function Trainer({
           </h1>
           <span
             className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider ${
-              opening.side === "white"
-                ? "border-[#E3E0D7] bg-[#EAECE5] text-[#303A34]"
-                : "border-[#ded6e8] bg-[#efeaf4] text-[#5c5270]"
+              opening.side === 'white'
+                ? 'border-[#E3E0D7] bg-[#EAECE5] text-[#303A34]'
+                : 'border-[#ded6e8] bg-[#efeaf4] text-[#5c5270]'
             }`}
           >
             {opening.side}
@@ -1055,38 +1114,28 @@ export default function Trainer({
                   onSquareClick={handleSquareClick}
                   customSquareStyles={squareStyles}
                   boardOrientation={orientation}
-                  arePiecesDraggable={
-                    !done && !isOpponentThinking && !wrongAttempt
-                  }
+                  arePiecesDraggable={!done && !isOpponentThinking && !wrongAttempt}
                   boardWidth={boardWidth}
-                  customDarkSquareStyle={{ backgroundColor: "#929d91" }}
-                  customLightSquareStyle={{ backgroundColor: "#f0e9dc" }}
-                  customBoardStyle={{
-                    borderRadius: "10px",
-                    overflow: "hidden",
-                  }}
+                  customDarkSquareStyle={{ backgroundColor: boardTheme.dark }}
+                  customLightSquareStyle={{ backgroundColor: boardTheme.light }}
+                  customBoardStyle={{ borderRadius: '10px', overflow: 'hidden' }}
                 />
 
                 {wrongAttempt && wrongSquare && (
                   <div
                     style={{
-                      position: "absolute",
+                      position: 'absolute',
                       left: wrongSquare.left,
                       top: wrongSquare.top,
                       width: wrongSquare.size,
                       height: wrongSquare.size,
-                      display: "grid",
-                      placeItems: "center",
-                      pointerEvents: "none",
+                      display: 'grid',
+                      placeItems: 'center',
+                      pointerEvents: 'none',
                       zIndex: 5,
                     }}
                   >
-                    <svg
-                      viewBox="0 0 100 100"
-                      width="82%"
-                      height="82%"
-                      aria-hidden="true"
-                    >
+                    <svg viewBox="0 0 100 100" width="82%" height="82%" aria-hidden="true">
                       <line
                         x1="18"
                         y1="18"
@@ -1134,7 +1183,6 @@ export default function Trainer({
             )}
           </motion.div>
 
-          {/* Post-completion action bar (when modal closed) */}
           {done && !showCelebration && (
             <motion.div
               initial={{ opacity: 0, y: 8 }}
@@ -1147,11 +1195,10 @@ export default function Trainer({
                 </span>
                 <div>
                   <div className="text-sm font-bold text-[#303A34]">
-                    {cleanRun ? "Clean run complete!" : "Line complete"}
+                    {cleanRun ? 'Clean run complete!' : 'Line complete'}
                   </div>
                   <div className="text-xs text-[#707970]">
-                    {runCorrect} correct · {mistakes} mistakes · {runAccuracy}%
-                    accuracy
+                    {runCorrect} correct · {mistakes} mistakes · {runAccuracy}% accuracy
                   </div>
                 </div>
               </div>
@@ -1203,7 +1250,7 @@ export default function Trainer({
 
               <select
                 className="w-full rounded-[10px] border border-[#E3E0D7] bg-white px-2.5 py-2 text-[13px] font-semibold text-[#303A34] outline-none focus:border-[#B96852] focus:ring-2 focus:ring-[#B96852]/20"
-                value={activeLineId ?? ""}
+                value={activeLineId ?? ''}
                 onChange={(e) => handleLineChange(e.target.value)}
               >
                 <option value="">All lines (main branch)</option>
@@ -1216,14 +1263,14 @@ export default function Trainer({
                     ? Math.round(
                         (prog.correctMoves /
                           (prog.correctMoves + prog.wrongMoves)) *
-                          100,
+                          100
                       )
                     : null;
 
                   return (
                     <option key={l.id} value={l.id}>
                       {l.name}
-                      {acc !== null ? ` — ${acc}%` : ""}
+                      {acc !== null ? ` — ${acc}%` : ''}
                     </option>
                   );
                 })}
@@ -1234,11 +1281,11 @@ export default function Trainer({
           <div className="flex flex-wrap gap-2">
             <button
               className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[10px] px-3.5 py-2.5 text-sm font-semibold transition-colors ${
-                mode === "guided"
-                  ? "border border-[#B96852] bg-[#B96852] text-white hover:bg-[#A65340]"
-                  : "border border-[#E3E0D7] bg-white text-[#303A34] hover:bg-[#EAECE5]"
+                mode === 'guided'
+                  ? 'border border-[#B96852] bg-[#B96852] text-white hover:bg-[#A65340]'
+                  : 'border border-[#E3E0D7] bg-white text-[#303A34] hover:bg-[#EAECE5]'
               }`}
-              onClick={() => handleSelectMode("guided")}
+              onClick={() => handleSelectMode('guided')}
             >
               <Play size={15} />
               Guided
@@ -1246,11 +1293,11 @@ export default function Trainer({
 
             <button
               className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[10px] px-3.5 py-2.5 text-sm font-semibold transition-colors ${
-                mode === "practice"
-                  ? "border border-[#B96852] bg-[#B96852] text-white hover:bg-[#A65340]"
-                  : "border border-[#E3E0D7] bg-white text-[#303A34] hover:bg-[#EAECE5]"
+                mode === 'practice'
+                  ? 'border border-[#B96852] bg-[#B96852] text-white hover:bg-[#A65340]'
+                  : 'border border-[#E3E0D7] bg-white text-[#303A34] hover:bg-[#EAECE5]'
               }`}
-              onClick={() => handleSelectMode("practice")}
+              onClick={() => handleSelectMode('practice')}
             >
               <GraduationCap size={15} />
               Practice
@@ -1258,11 +1305,11 @@ export default function Trainer({
 
             <button
               className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[10px] px-3.5 py-2.5 text-sm font-semibold transition-colors ${
-                mode === "deviation"
-                  ? "border border-[#B96852] bg-[#B96852] text-white hover:bg-[#A65340]"
-                  : "border border-[#E3E0D7] bg-white text-[#303A34] hover:bg-[#EAECE5]"
+                mode === 'deviation'
+                  ? 'border border-[#B96852] bg-[#B96852] text-white hover:bg-[#A65340]'
+                  : 'border border-[#E3E0D7] bg-white text-[#303A34] hover:bg-[#EAECE5]'
               }`}
-              onClick={() => handleSelectMode("deviation")}
+              onClick={() => handleSelectMode('deviation')}
             >
               <Shuffle size={15} />
               Deviation
@@ -1275,16 +1322,49 @@ export default function Trainer({
               <RotateCcw size={15} />
               Restart
             </button>
+
+            <button
+              type="button"
+              className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] border border-[#E3E0D7] bg-transparent px-3.5 py-2.5 text-sm font-semibold text-[#303A34] transition-colors hover:bg-[#EAECE5] disabled:cursor-not-allowed disabled:opacity-50"
+              onClick={stepBack}
+              disabled={!node.parent}
+              title="Move back (←)"
+            >
+              <ChevronLeft size={15} />
+              Back
+            </button>
+
+            <button
+              type="button"
+              className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] border border-[#E3E0D7] bg-transparent px-3.5 py-2.5 text-sm font-semibold text-[#303A34] transition-colors hover:bg-[#EAECE5] disabled:cursor-not-allowed disabled:opacity-50"
+              onClick={stepForward}
+              disabled={redoStack.length === 0}
+              title="Move forward (→)"
+            >
+              Forward
+              <ChevronRight size={15} />
+            </button>
+
+            <button
+              className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[10px] border border-[#E3E0D7] bg-transparent px-3.5 py-2.5 text-sm font-semibold text-[#303A34] transition-colors hover:bg-[#EAECE5]"
+              onClick={() => setFlipped((f) => !f)}
+              title="Flip board (F)"
+            >
+              <RefreshCw size={15} />
+              Flip
+            </button>
           </div>
 
           <p className="-mt-1.5 text-[12.5px] text-[#707970]">
-            {mode === "practice"
-              ? "Practice mode: follow the written move sequence below. The next piece and target square are highlighted in gold on the board."
-              : "Tip: click a piece to highlight legal moves, then click a highlighted square to move. Wrong moves reset automatically."}
+            {mode === 'practice'
+              ? 'Practice mode: follow the written move sequence below. The next piece and target square are highlighted on the board.'
+              : 'Tip: click a piece to highlight legal moves, then click a highlighted square to move. Wrong moves reset automatically.'}
           </p>
 
+          <BoardThemePicker />
+
           {/* Practice Guide */}
-          {mode === "practice" && (
+          {mode === 'practice' && (
             <div className="flex flex-col gap-2.5 rounded-xl border border-[#D8AD65]/60 bg-[#FBF5E8] p-3.5 shadow-[0_2px_10px_rgba(216,173,101,0.14)]">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#8a6a2f]">
@@ -1310,8 +1390,8 @@ export default function Trainer({
 
               {practiceHint && (
                 <div className="rounded-lg border border-[#D8AD65]/40 bg-white/80 px-2.5 py-2 text-[12.5px] text-[#303A34]">
-                  Play{" "}
-                  <strong className="text-[#B96852]">{practiceHint.san}</strong>{" "}
+                  Play{' '}
+                  <strong className="text-[#B96852]">{practiceHint.san}</strong>{' '}
                   (
                   <span className="font-mono">
                     {practiceHint.from} → {practiceHint.to}
@@ -1330,7 +1410,7 @@ export default function Trainer({
                   className="flex flex-wrap gap-1.5"
                   style={{
                     fontFamily:
-                      "var(--font-dm-mono), ui-monospace, SFMono-Regular, Menlo, monospace",
+                      'var(--font-dm-mono), ui-monospace, SFMono-Regular, Menlo, monospace',
                   }}
                 >
                   {movePairs.map((pair) => (
@@ -1343,10 +1423,10 @@ export default function Trainer({
                         <span
                           className={`rounded px-1.5 py-0.5 font-semibold ${
                             pair.whiteIdx < history.length
-                              ? "bg-[#EAECE5] text-[#707970]"
+                              ? 'bg-[#EAECE5] text-[#707970]'
                               : pair.whiteIdx === history.length
-                                ? "bg-[#B96852] text-white"
-                                : "text-[#303A34]"
+                              ? 'bg-[#B96852] text-white'
+                              : 'text-[#303A34]'
                           }`}
                         >
                           {pair.white}
@@ -1357,10 +1437,10 @@ export default function Trainer({
                           className={`rounded px-1.5 py-0.5 font-semibold ${
                             pair.blackIdx !== undefined &&
                             pair.blackIdx < history.length
-                              ? "bg-[#EAECE5] text-[#707970]"
+                              ? 'bg-[#EAECE5] text-[#707970]'
                               : pair.blackIdx === history.length
-                                ? "bg-[#B96852] text-white"
-                                : "text-[#303A34]"
+                              ? 'bg-[#B96852] text-white'
+                              : 'text-[#303A34]'
                           }`}
                         >
                           {pair.black}
@@ -1390,8 +1470,8 @@ export default function Trainer({
               {lastCoachNote
                 ? lastCoachNote
                 : focusLine
-                  ? focusLine.idea
-                  : opening.description}
+                ? focusLine.idea
+                : opening.description}
             </div>
 
             {focusLine && lastCoachNote && lastCoachNote !== focusLine.idea && (
@@ -1461,7 +1541,7 @@ export default function Trainer({
               >
                 <CheckCircle2 size={17} className="mt-0.5 shrink-0" />
                 <span>
-                  Line complete. {node.explanation ?? focusLine?.idea ?? ""}
+                  Line complete. {node.explanation ?? focusLine?.idea ?? ''}
                 </span>
               </motion.div>
             )}
@@ -1481,7 +1561,7 @@ export default function Trainer({
                 className="mt-2 flex flex-wrap gap-1.5"
                 style={{
                   fontFamily:
-                    "var(--font-dm-mono), ui-monospace, SFMono-Regular, Menlo, monospace",
+                    'var(--font-dm-mono), ui-monospace, SFMono-Regular, Menlo, monospace',
                 }}
               >
                 {history.map((san, i) => (
@@ -1489,12 +1569,11 @@ export default function Trainer({
                     key={i}
                     className={`rounded-lg border px-2 py-1 text-xs font-medium ${
                       i === history.length - 1
-                        ? "border-[#D8AD65] bg-[#D8AD65]/15 text-[#8a6a2f]"
-                        : "border-[#E3E0D7] bg-white text-[#303A34]"
+                        ? 'border-[#D8AD65] bg-[#D8AD65]/15 text-[#8a6a2f]'
+                        : 'border-[#E3E0D7] bg-white text-[#303A34]'
                     }`}
                   >
-                    <span className="mr-0.5 text-[#707970]">{i + 1}.</span>{" "}
-                    {san}
+                    <span className="mr-0.5 text-[#707970]">{i + 1}.</span> {san}
                   </span>
                 ))}
               </div>
